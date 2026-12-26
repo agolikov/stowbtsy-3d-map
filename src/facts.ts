@@ -1,0 +1,26 @@
+/** What photographs and views from above say about buildings that the map leaves at one storey or without a type.
+ *  Storeys are counted in photographs where there are any, else judged by the shadow a building throws beside its neighbours. */
+export interface Looks { wall?: number; tiers?: [from: number, colour: number][]; pylon?: number; roof?: number; balcony?: number; end?: number; trim?: number }
+/** `p` is a new outline in metres, where the house was rebuilt or the map draws a canopy as a wall. */
+export interface Fact { t?: number; l: number; looks?: Looks; p?: number[] }
+const FLAT = 1, PUBLIC = 5, SHOP = 7;
+export const FACTS: Record<number, Fact> = {
+  // Tsentralnaya: five storeys on both sides, three towers of nine
+  48187291: { l: 5, looks: { wall: 0xe9dcc4, roof: 0x7d2b35, balcony: 0xf0ece2 } }, 48187541: { l: 5, looks: { wall: 0xb9b4aa, roof: 0x9fa5aa } }, 48187539: { t: FLAT, l: 5, looks: { wall: 0xb9b4aa, roof: 0x9fa5aa } }, 48187538: { t: FLAT, l: 5 }, 48187567: { t: FLAT, l: 5 }, 48187568: { t: FLAT, l: 5 }, 48187537: { t: FLAT, l: 5 }, 48187540: { t: FLAT, l: 5 }, 48187586: { t: FLAT, l: 5, looks: { wall: 0xc9a98c, roof: 0x7a4a3c } }, 48187548: { l: 5, looks: { wall: 0xb4aea2, roof: 0xa8532f } }, 48185871: { t: FLAT, l: 5, looks: { wall: 0xb7b0a3, pylon: 0xd9b469 } }, 48186902: { l: 5, looks: { wall: 0xb7b0a3, pylon: 0x8f867a } }, 48186759: { l: 5, looks: { wall: 0xb0a99c, pylon: 0x857c70 } }, 48185874: { l: 5, looks: { wall: 0xb4aea2, pylon: 0x8f867a } },
+  48187057: { l: 9, looks: { wall: 0xb9c472, tiers: [[0, 0x93b06a], [2, 0xb9c472], [7, 0x8fbcaa]], pylon: 0xe6ecd8, balcony: 0xdfe8a0, end: 0xa3bb68 } }, 48186874: { l: 9, looks: { wall: 0xc6c1b6, tiers: [[0, 0xc6c1b6], [7, 0xdfb34e], [8, 0x8d8fb6]], pylon: 0xd8d5cc, balcony: 0xe6e2d8, end: 0x3f8f80 } }, 48186886: { l: 9, looks: { wall: 0x7fb0d6, tiers: [[0, 0x5a93c4], [2, 0x9cc6e2], [6, 0x5fb3b0]], pylon: 0xeef2f4, balcony: 0xe8f0f4, end: 0x4b86bb } },
+  48186900: { t: PUBLIC, l: 2 }, 48186878: { l: 2, p: [-541.39, -269.28, -565.46, -288.51, -549.68, -308.29, -550.64, -316.27, -544.35, -319.35, -539.74, -309.89, -542.67, -308.42, -533.39, -300.66, -536.34, -297.13, -525.91, -288.4] }, 443449858: { t: SHOP, l: 2 }, 48187554: { l: 3 }, 48187558: { l: 2 }, 390071016: { t: SHOP, l: 2 }, 48187246: { t: SHOP, l: 2 }, 98714778: { l: 3 }, 48186832: { l: 2 }, 48186761: { t: PUBLIC, l: 2 }, 443449861: { t: PUBLIC, l: 2 }, 963581001: { t: PUBLIC, l: 2 }, 48186691: { t: PUBLIC, l: 2 }, 48187249: { t: FLAT, l: 5 }, 48187276: { t: FLAT, l: 5 }, 48187521: { l: 2 }, 48187599: { l: 2 }, 48187980: { l: 2 }, 757731464: { l: 2 }, 780282946: { t: SHOP, l: 2 }, 780282945: { l: 2 }, 780282950: { t: SHOP, l: 1 }, 1067172875: { l: 3 },
+  // the old centre and the offices, counted in photographs
+  48185346: { t: PUBLIC, l: 3 }, 530867425: { t: PUBLIC, l: 3 }, 48184744: { l: 3 }, 383482: { l: 3 }, 48185015: { l: 3 }, 48183722: { l: 2 }, 48185011: { t: PUBLIC, l: 2 }, 48184979: { t: PUBLIC, l: 2 }, 48186528: { l: 3 }, 48186643: { t: PUBLIC, l: 3 }, 48187647: { t: PUBLIC, l: 2 }, 48184933: { l: 2 }, 48183915: { l: 2 }, 48185387: { t: PUBLIC, l: 2 }, 48184687: { t: PUBLIC, l: 2 }, 48184995: { t: PUBLIC, l: 2 }, 48184981: { t: PUBLIC, l: 1 }, 48183676: { t: PUBLIC, l: 1 },
+  // Belorusneft: the shop of the new station, on the west part of the old outline
+  48186782: { t: SHOP, l: 1, p: [-986.42, -410.74, -996.89, -420.04, -989.58, -428.26, -979.11, -418.96] }, 48185501: { t: PUBLIC, l: 1, p: [-98.59, 703.86, -103.01, 711.19, -113.44, 704.9, -109.01, 697.56] },
+  // the hospital
+  556474396: { t: PUBLIC, l: 1 },
+  // Kozlova, Magistralnaya, Leninskaya and the kindergartens
+  48186583: { t: PUBLIC, l: 2 }, 48186564: { t: PUBLIC, l: 2 }, 48186568: { t: SHOP, l: 1 }, 48186572: { t: SHOP, l: 1 }, 48184836: { t: SHOP, l: 1 }, 530853355: { t: SHOP, l: 1 }, 431074408: { t: SHOP, l: 1 }, 48185296: { t: SHOP, l: 1 }, 527633009: { t: SHOP, l: 1 }, 48186726: { t: PUBLIC, l: 2 }, 48187375: { t: PUBLIC, l: 2 }, 3667265: { t: PUBLIC, l: 2 },
+};
+/** Changes the plan of the town by those facts, before anything is built. */
+export function correct(blds: { id: number; t: number; l: number; h: number; p: number[]; r: 0 | number[][] }[]) {
+  for (const b of blds) { const f = FACTS[b.id]; if (!f) continue; b.t = f.t ?? b.t; b.l = f.l; if (f.p) { b.p = f.p.map(v => Math.round(v * 100)); b.r = 0; } if (b.t === FLAT) { b.h = 2.85 * b.l + 1.5; if (b.l > 2) b.r = 0; } else if (b.t === PUBLIC) { b.h = 3.4 * b.l + .9; if (b.l > 2) b.r = 0; } else if (b.t === SHOP) b.h = 3.9 * b.l; }
+}
+/** Gates that OpenStreetMap marks on fences: there the fence is open. */
+export const GATES: [number, number][] = [[-1144, 864.8], [-391.3, -404.3], [2450.1, -164.6], [2463.8, -170.3], [916.5, -1808.2], [617.5, -426], [711.8, -559.4], [55.7, 906.6], [-883.6, 970.8], [891.7, -1832.7], [921.2, -1785.7], [-228.6, -954.2], [-2511.2, -310.7], [-252, -889.9], [1844.8, 2429], [1820.4, 2447.6], [925.6, -1781.5], [1839.2, 2456.9], [-1903, -3526.5], [-186.6, 811.2], [-1850.9, 3008.3], [-1844.2, 3042.9], [-1445, 2929.4], [-1431, 2925.5], [-1171, 2921.5], [-2201.2, 3433], [124.2, 766.8], [131.5, 774.7], [956, -4.2], [973.2, 927.4], [858, 1226.6], [967.9, 5.5], [-792.4, 3772.7]];

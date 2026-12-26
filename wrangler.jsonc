@@ -1,0 +1,14 @@
+{
+  // Cloudflare, https://alexgolikov.space/stowbtsy/: `pnpm web`. Secrets are set with `npx wrangler secret put TURNSTILE_SECRET`, never written here.
+  "name": "stowbtsy",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-12-24",
+  // Only this folder of the site; the front page is a Worker of its own ("alexgolikov-space").
+  "routes": [{ "pattern": "alexgolikov.space/stowbtsy", "zone_name": "alexgolikov.space" }, { "pattern": "alexgolikov.space/stowbtsy/*", "zone_name": "alexgolikov.space" }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "./dist/", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws", "/healthz"] },
+  "durable_objects": { "bindings": [{ "name": "TOWN", "class_name": "Town" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Town"] }],
+  "vars": { "TURNSTILE_SITEKEY": "", "CAP": "100" }
+}

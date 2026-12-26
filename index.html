@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="be">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Стоўбцы ў 3D: пешшу, на ровары і на машыне</title>
+<meta name="description" content="Увесь горад Стоўбцы ў 3D па адкрытых картах. Гуляйце пешшу, на ровары або на машыне, адны або разам, проста ў браўзеры.">
+<meta name="theme-color" content="#1d4a86">
+<meta property="og:title" content="Стоўбцы ў 3D"><meta property="og:description" content="Увесь беларускі горад у браўзеры: пешшу, на ровары і на машыне."><meta property="og:image" content="cover.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="world/world.json" as="fetch" crossorigin><link rel="preload" href="world/world.bin" as="fetch" crossorigin>
+</head>
+<body class="cover">
+<canvas id="view" data-ta="town"></canvas>
+
+<section id="cover">
+  <div class="langs" role="group" data-ta="language"><button data-lang="be" lang="be">Беларуская</button><button data-lang="ru" lang="ru">Русский</button><button data-lang="en" lang="en">English</button></div>
+  <div class="title"><h1 class="plate big" data-t="town">Стоўбцы</h1><p data-t="lead"></p><p class="real" data-t="real"></p></div>
+  <div class="enter">
+    <div class="who" hidden><label><span data-t="yourName"></span><input id="name" maxlength="20" data-tp="nameHint" autocomplete="nickname" spellcheck="false" enterkeyhint="done"></label><div class="seg" role="group" data-ta="company"><button data-co="net" data-t="together"></button><button data-co="solo" data-t="alone"></button></div></div>
+    <p id="town" role="status" hidden></p>
+    <div class="go" role="group" data-ta="how">
+      <div class="pick"><canvas id="p-foot" width="400" height="260" aria-hidden="true"></canvas><div class="opt"><div class="seg" role="group" data-ta="who"><button data-sex="m" data-t="man"></button><button data-sex="f" data-t="woman"></button></div><div class="sw" data-sw="coat"></div></div><button data-start="foot"><svg><use href="#i-foot"/></svg><b data-t="walk"></b></button></div>
+      <div class="pick"><canvas id="p-bike" width="400" height="260" aria-hidden="true"></canvas><div class="opt"><div class="turn"><button data-turn="bike,-1" data-ta="prev"><svg><use href="#i-prev"/></svg></button><span data-kind="bike" aria-live="polite"></span><button data-turn="bike,1" data-ta="next"><svg><use href="#i-next"/></svg></button></div><div class="sw" data-sw="bikeC"></div></div><button data-start="bike"><svg><use href="#i-bike"/></svg><b data-t="cycle"></b></button></div>
+      <div class="pick"><canvas id="p-car" width="400" height="260" aria-hidden="true"></canvas><div class="opt"><div class="turn"><button data-turn="car,-1" data-ta="prev"><svg><use href="#i-prev"/></svg></button><span data-kind="car" aria-live="polite"></span><button data-turn="car,1" data-ta="next"><svg><use href="#i-next"/></svg></button></div><div class="sw" data-sw="carC"></div></div><button data-start="car"><svg><use href="#i-car"/></svg><b data-t="drive"></b></button></div>
+    </div>
+  </div>
+  <div class="load" role="status"><i id="bar"></i><span id="loadtext"></span></div>
+  <aside class="join"><h2 data-t="join"></h2><p data-t="joinText"></p><p data-t="joinMail"></p></aside>
+  <p class="src" data-t="osm"></p>
+</section>
+
+<section id="hud" hidden>
+  <div id="shots"></div><div id="tags" aria-hidden="true"></div>
+  <div id="air"><b id="clock"></b><span id="wx"></span><span id="online" hidden></span></div>
+  <div id="log" role="log" aria-live="polite"></div>
+  <div id="where"><canvas id="mini" width="352" height="352"></canvas><div class="names"><div class="plate" id="street"></div><div id="near"></div></div></div>
+  <div id="ride"><div id="radio" role="group" data-ta="radio" hidden><button data-tune="-1" data-tt="radioPrev"><svg><use href="#i-prev"/></svg></button><button data-tune="0" data-tt="radioTurn"><svg><use href="#i-radio"/></svg><span aria-live="polite"></span></button><button data-tune="1" data-tt="radioNext"><svg><use href="#i-next"/></svg></button></div><div id="speed"><b>0</b><span data-t="kmh"></span></div>
+    <div class="modes" role="group" data-ta="how"><button data-mode="foot" data-tt="mFoot"><svg><use href="#i-foot"/></svg></button><button data-mode="bike" data-tt="mBike"><svg><use href="#i-bike"/></svg></button><button data-mode="car" data-tt="mCar"><svg><use href="#i-car"/></svg></button></div></div>
+  <div class="tools"><button data-act="map" data-tt="tMap"><svg><use href="#i-map"/></svg></button><button data-act="sky" data-tt="tSky"><svg><use href="#i-sky"/></svg></button><button data-act="view" data-tt="tView"><svg><use href="#i-eye"/></svg></button><button data-act="sound" data-tt="tSound"><svg><use href="#i-sound"/></svg></button><button data-act="menu" data-tt="tMenu"><svg><use href="#i-menu"/></svg></button></div>
+  <div id="skyp" hidden role="dialog" data-ta="sky">
+    <header><h2 data-t="sky"></h2><button data-act="sky" data-t="close"></button></header>
+    <label class="check"><input id="live" type="checkbox" checked><span data-t="live"></span></label>
+    <fieldset id="own"><div><span data-t="season"></span><div class="seg" id="seasons"><button data-season="winter" data-t="winter"></button><button data-season="spring" data-t="spring"></button><button data-season="summer" data-t="summer"></button><button data-season="autumn" data-t="autumn"></button></div></div>
+      <label><span><i data-t="hour"></i> <b id="hourv"></b></span><input id="hour" type="range" min="0" max="23.75" step="0.25"></label>
+      <label><span data-t="weather"></span><select id="wsel"><option value="clear" data-t="clear"></option><option value="partly" data-t="partly"></option><option value="over" data-t="over"></option><option value="fog" data-t="fog"></option><option value="drizzle" data-t="drizzle"></option><option value="rain" data-t="rain"></option><option value="storm" data-t="storm"></option><option value="sleet" data-t="sleet"></option><option value="snow" data-t="snow"></option></select></label></fieldset>
+    <p id="skynote"></p>
+  </div>
+  <div id="hint" role="status"></div>
+  <div id="caption" role="status"><h2></h2><p></p><small></small></div>
+  <form id="say" hidden><input id="text" maxlength="120" data-tp="sayTo" autocomplete="off" enterkeyhint="send"><button data-t="send"></button></form>
+  <div id="stick" aria-hidden="true"><i></i></div><div id="pads"><button data-pad="say" data-t="pSay" hidden></button><button data-pad="use"></button><button data-pad="run"></button><button data-pad="brake"></button></div>
+</section>
+
+<section id="map" hidden data-ta="townMap">
+  <canvas id="big"></canvas>
+  <aside><header><h2 data-t="places"></h2><span id="count"></span><button class="lit" data-act="theme" data-tt="tTheme"><svg><use href="#i-moon"/></svg></button></header>
+    <div class="opts"><label><input type="checkbox" data-shots><span data-t="shotsOn"></span></label></div>
+    <p class="legend"><span><i style="--c:var(--see)"></i><span data-t="see"></span></span><span><i style="--c:var(--berry)"></i><span data-t="daily"></span></span><span><i style="--c:var(--folk)"></i><span data-t="folk"></span></span><span><svg><use href="#i-eye"/></svg><span data-t="shot"></span></span></p><ol id="list"></ol></aside>
+  <details id="folk" open hidden><summary><span data-t="people"></span><b></b></summary><p data-t="onlyYou"></p><ul></ul></details>
+  <div id="pop" hidden><b></b><button data-t="goHere"></button></div>
+  <button class="close" data-act="play" data-t="back"></button>
+  <p class="src" data-t="osm"></p>
+</section>
+
+<section id="menu" hidden data-ta="tMenu">
+  <div class="card">
+    <h2 data-t="paused"></h2>
+    <div class="row"><button class="main" data-act="play" data-t="cont"></button><button data-act="map" data-t="townMap"></button><button data-act="street" data-t="toStreet"></button></div>
+    <div class="cols"><dl class="keys">
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd data-t="kMove"></dd><dt data-t="mouse"></dt><dd data-t="kLook"></dd><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd data-t="kMode"></dd><dt><kbd>E</kbd></dt><dd data-t="kUse"></dd><dt><kbd>Q</kbd></dt><dd data-t="kPhoto"></dd><dt><kbd>Enter</kbd></dt><dd data-t="kSay"></dd><dt><kbd>Shift</kbd></dt><dd data-t="kRun"></dd><dt><kbd data-t="space"></kbd></dt><dd data-t="kJump"></dd><dt><kbd>B</kbd></dt><dd data-t="kBell"></dd><dt><kbd>G</kbd><kbd>Z</kbd><kbd>X</kbd></dt><dd data-t="kRadio"></dd><dt><kbd>C</kbd></dt><dd data-t="kView"></dd><dt><kbd>T</kbd></dt><dd data-t="kSky"></dd><dt><kbd>M</kbd></dt><dd data-t="kMap"></dd><dt><kbd>R</kbd></dt><dd data-t="kHome"></dd></dl>
+      <div class="set"><div><span data-t="language"></span><div class="seg"><button data-lang="be" lang="be">Бел</button><button data-lang="ru" lang="ru">Рус</button><button data-lang="en" lang="en">Eng</button></div></div><label><span data-t="myBike"></span><select id="g-bike" data-garage="bike"></select></label><label><span data-t="myCar"></span><select id="g-car" data-garage="car"></select></label><label><span data-t="picture"></span><select id="q"><option value="auto" data-t="qAuto"></option><option value="high" data-t="qHigh"></option><option value="low" data-t="qLow"></option></select></label><label><span class="m" data-t="sensM"></span><span class="t" data-t="sensT"></span><input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label><label class="check"><input id="snd" type="checkbox" checked><span data-t="sound"></span></label>
+        <div><span data-t="theme"></span><div class="seg"><button data-theme="auto" data-t="thAuto"></button><button data-theme="day" data-t="thDay"></button><button data-theme="night" data-t="thNight"></button></div></div><label class="check"><input type="checkbox" data-shots><span data-t="shotsOn"></span></label>
+        <div id="crew" hidden><span data-t="people"></span><ul></ul></div></div></div>
+    <details><summary data-t="made"></summary><p data-t="madeText"></p></details>
+  </div>
+</section>
+<section id="photo" hidden role="dialog" aria-modal="true" aria-labelledby="ph-name"><figure><div class="pic"><a target="_blank" rel="noopener"><img alt="" referrerpolicy="no-referrer"></a><p class="none" hidden></p><button data-ph="-1" data-ta="prev"><svg><use href="#i-prev"/></svg></button><button data-ph="1" data-ta="next"><svg><use href="#i-next"/></svg></button></div>
+  <figcaption><h2 id="ph-name"></h2><p></p><small></small><div class="acts"><a class="main" target="_blank" rel="noopener"></a><button data-ph="go" data-t="goHere"></button><button data-ph="close" data-t="close"></button></div></figcaption></figure></section>
+<button id="skip" hidden data-t="skip"></button>
+<div id="robot" hidden></div>
+<div id="fail" hidden role="alert"><p></p><button onclick="location.reload()" data-t="again"></button></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="st" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<symbol id="i-foot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="1.9" fill="currentColor" stroke="none"/><path d="M12.6 8.2 11 14l3.4 2.6 1 4.6M11 14l-1.6 3.4L6.4 21M12.6 8.2 9 9.6 7.6 13M12.6 8.2l2.2 3 3 1"/></g></symbol>
+<symbol id="i-bike" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.4" cy="16" r="3.9"/><circle cx="18.6" cy="16" r="3.9"/><path d="M5.4 16 9 9h6.4M12 16 9 9M12 16l3.8-7M12 16H5.4M18.6 16 15 6h2.8M7.6 7.6h3"/></g></symbol>
+<symbol id="i-moto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.2" cy="16.2" r="3.7"/><circle cx="18.8" cy="16.2" r="3.7"/><path d="M5.200 16.200 8.500 11h6.200l1.600 2.300M2.600 9.800h5.200L9.600 11M18.800 16.200 15.200 6.600h-2.700M9.500 16.200h4.300l1.900-3.500"/></g></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.6v-3.2c0-.9.6-1.6 1.5-1.8l2-.4 2.3-3.6c.4-.6 1-.9 1.7-.9h3.6c.6 0 1.200.3 1.600.7l3 3.500 1.200.3c.7.200 1.200.8 1.200 1.600v3.800h-2.200M8.900 16.600h6.200M3 16.600h1.900M7.600 11h9.500"/><circle cx="7" cy="16.800" r="1.900"/><circle cx="17" cy="16.800" r="1.900"/></g></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m14.500 6-6 6 6 6"/></symbol><symbol id="i-next" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m9.500 6 6 6-6 6"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" d="m3.500 6.500 5.700-2.300 5.600 2.300 5.700-2.300v13.300l-5.700 2.300-5.600-2.300-5.700 2.300zM9.200 4.200v13.300M14.800 6.500v13.300"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.500h3l1.500-2.300h7L17 8.500h3v10H4z"/><circle cx="12" cy="13.200" r="3"/></g></symbol>
+<symbol id="i-sky" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 18.500h8.700a3.600 3.600 0 0 0 .4-7.200 5.200 5.200 0 0 0-10-1A4.200 4.200 0 0 0 8 18.500zM12.800 4.200a4.300 4.300 0 0 1 5.900 4.300M16.900 2.200v-.6M21 4.300l.5-.5M22.300 8.400h.6"/></g></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" d="M4 9.500v5h3.200l4.300 3.500V6L7.200 9.500zM15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.700 7.700 0 0 1 0 10.800"/></symbol>
+<symbol id="i-radio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8.5" width="17" height="11" rx="2"/><path d="M6.500 8.500 16.500 4M12.800 12.200h4.700M12.800 15.800h4.700"/><circle cx="8.300" cy="14" r="2.200"/></g></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.2A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.700 9.700z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 7h14M5 12h14M5 17h14"/></symbol></defs></svg>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

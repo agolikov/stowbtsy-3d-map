@@ -1,0 +1,31 @@
+{
+  "name": "stowbtsy",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "repository": "github:agolikov/stowbtsy-3d-map",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5188 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5189 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "town": "PORT=5190 node server/node.ts",
+    "web": "pnpm build && pnpm dlx wrangler@4.177.0 deploy",
+    "web:solo": "pnpm build && pnpm dlx wrangler@4.177.0 deploy --config wrangler.solo.jsonc"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "n8ao": "^2.1.2",
+    "three": "^0.188.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "flag-icons": "7.10.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules
+.venv
+dist
+__pycache__
+.DS_Store
+data/tex
+data/dem
+data/geo
+data/sky
+data/*.png
+.wrangler

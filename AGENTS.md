@@ -1,0 +1,34 @@
+# Working on Stowbtsy
+
+- Working branch: `main`. `pnpm build` must pass before a merge.
+- Coordinates are metres: x east, z south, y up. Origin 26.748 E, 53.4860 N; the map is a square of ±3840 m.
+- A heading θ points to (cos θ, sin θ) in (x, z) and grows clockwise. Models face +x.
+- `src/world.ts` reads the town files and answers questions about the ground, streets and walls. `cells.ts` streams 160 m cells; `ground.ts` paints roads; `buildings.ts`, `props.ts`, `trees.ts` and `landmarks.ts` fill the cells.
+- A landmark with a file of its own (`station.ts`, `cinema.ts`, `culture.ts`, `sport.ts`, `schools.ts`) is built from `shapes.ts`: a frame with u along, v across, h up, faces turned outwards, walls with real openings. `L.slats` draws wooden slats across uv.x; `letters.ts` hangs letters and boards, upright or along a slope; `pave` in `ground.ts` paves a square and keeps grass off it. Photographs are looked at only, never copied into the town.
+- `sideOf` gives the frame of one wall of an outline; `wall` and `quilt` sink windows into it. `L.tiles` and `L.stripes` draw joints and lines over a wall. `cover` in `ground.ts` paints red paving, a running track, a mown pitch and white lines.
+- `streets.ts` holds the shops, kindergartens and kiosks of Kozlova, Magistralnaya and Leninskaya streets and the rides of the central park. `pave` cuts down the map's trees under it (`fell` in `world.ts`), so paving is laid before `buildTrees`; `apron` is a strip at a door that keeps nothing else away. Pavements beside streets come from `pavements()` in `tools/build_world.py`.
+- `album.ts` lists the photo points, `photos.ts` shows them: only Wikimedia Commons files with a free licence, shown from Commons itself with author, licence and a link; no copies in the repository. A place without such a photo keeps an empty list.
+- `chart.ts` has the map's day and night colours, `style.css` the same for the menus (`html.dark`). Places marked `see` in `places.ts` are violet, other people blue.
+- `flags.ts` shows the flag of a person's country. The country comes from Cloudflare (`worker.ts`), so at the home address it is unknown; the server never passes an address on.
+- `stats.ts` sends visit statistics to PostHog from alexgolikov.space only. No names, messages or addresses go into an event.
+- `facts.ts` corrects storeys, colours and, where the map is out of date, outlines (`p`) by building id; `public.ts` holds the council, schools of arts, bank, post office, enlistment office, bus station and shops; `fuel.ts` the two filling stations; a landing or ramp for the feet is a `steps` entry with a length `l`; `centre.ts` the furniture of Tsentralnaya and the parks; `fields.ts` where the pitches lie, `pitch.ts` how they look and how the balls roll.
+- A visit on foot begins at `START`, at the doors of the railway station, where `arrive` in `traffic.ts` brings a train in; any vehicle begins at `START_RIDE`, on the square of the bus station. `stationStairs` in `world.ts` adds the way up to the footbridge, which `build_world.py` does not make.
+- `GATES` in `facts.ts` are the gates OpenStreetMap marks; `openGates` in `world.ts` cuts the fences there. A yard with no gate on the map stays shut.
+- `town.ts` holds the Pentecostal church, the synagogue and the smaller public houses, `hospital.ts` the hospital; `special.ts` joins all the hand-drawn buildings into one list; `company.ts` the list of who is in town and the Hi.
+- `cabin.ts` is the inside of every car: `THEMES` gives each kind its materials, dials and screen, `dash` is what they show. `radio.ts` lists the stations; add only a stream that answers over https from the station itself.
+- `machines.ts` draws the motorcycle, the tractor and what the sports car wears. A new vehicle goes into `CARKINDS` or `BIKEKINDS` in `look.ts`, `SHAPES` in `cars.ts`, `THEMES`, `ODD` in `player.ts` (how it drives) and `i18n.ts`. No badges of any maker.
+- `player.ts` moves you, `traffic.ts` moves everyone else, `stage.ts` draws and adjusts quality, `main.ts` is input and screens.
+- `cars.ts` shapes every vehicle, `fleet.ts` draws them, near ones in full detail and far ones plain.
+- Nothing may stand on a carriageway: the town builder clears trees, walls and parked cars, and posts in `props.ts` ask `onRoad` or `beside` first.
+- `sky.ts` is the sky, light, weather and lamps; `wx.ts` reads the weather and `look.ts`, `pow.ts` go with it into the server, so these three import nothing from the browser.
+- `rides.ts` holds every car that is not traffic. Names on the wire: `u<person>` own car, `p<index>` parked, `f<person>_…` taken from the traffic.
+- `net.ts` is the page's side of the shared town, `server/room.ts` the server's; `node.ts` and `worker.ts` only host it. Whatever a visitor sends is checked in `room.ts`; names and messages go on the page as text, never as HTML.
+- Server files run in Node without a build: import with `.ts`, no enums, no parameter properties.
+- Every phrase is in `i18n.ts` in three languages, Belarusian first.
+- `places.ts` holds the places and their captions. Check a fact before adding it.
+- In `pnpm dev` the console has `G`: `G.travel(x, z)`, `G.look(x, z, distance, angle)`, `G.change('car')`, `G.perf`.
+- A hidden browser pane slows the page to a few frames a second; measure speed only when it is visible.
+- Keep the OpenStreetMap credit on the cover and the map, and the Copernicus, Meta/WRI and Open-Meteo credits in "How it is made". Do not take data from Google or Yandex maps.
+- The repository is public: nothing private may be committed. Everything in it is written in English, except the phrases on the screen.
+- A release goes to both addresses from the same commit of `main`: the owner's home server, which builds the `Dockerfile`, and `pnpm web` for https://alexgolikov.space/stowbtsy/. Then look at both.
+- https://github.com/agolikov/stowbtsy-3d-map has a history of its own that starts with one commit. After a release its `main` gets one commit with the same files: `git commit-tree main^{tree} -p github/main -m "<what changed>"`, pushed without force. A pull request merged there is first brought into the working `main`.

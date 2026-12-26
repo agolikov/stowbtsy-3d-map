@@ -1,0 +1,99 @@
+# Stowbtsy in 3D
+
+![The town from above](public/cover.jpg)
+
+The whole town of Stowbtsy (Стоўбцы, Belarus) in the browser, to explore on foot, by bicycle or motorcycle, by car or by tractor, alone or together.
+
+**Open it: https://alexgolikov.space/stowbtsy/**
+
+Pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The page is Vite, TypeScript and three.js; a small server carries the shared town. Without the server the page works alone. The way it plays is inspired by bikenyc.netlify.app; no code or assets come from there.
+
+## Run it
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:5188
+pnpm town       # the shared town for `pnpm dev`, port 5190 (needs one `pnpm build` first)
+pnpm build      # typecheck and build into dist/
+pnpm preview    # the built site, http://localhost:5189
+```
+
+Add `?low` to the address for the lightest picture.
+
+## Where the town comes from
+
+| What | Source | Licence |
+| --- | --- | --- |
+| Streets, buildings, water, woods, names | OpenStreetMap, through Overpass | ODbL, must be credited on screen |
+| Heights of the land | [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) with trees and houses taken off by `tools/terrain.py` | free with credit: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA |
+| Where trees stand and how tall they are | [Canopy height map v2, Meta and WRI](https://registry.opendata.aws/dataforgood-fb-forestsv2/) | CC BY 4.0 |
+| Where the stand of the stadium is | [Microsoft building footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | ODbL |
+| Surface textures, sky | Poly Haven | CC0 |
+| Weather | [Open-Meteo](https://open-meteo.com/) | CC BY 4.0 |
+| Photographs in the windows | [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Sto%C5%ADbcy), loaded from there, author and licence under each | CC BY-SA 2.0 to 4.0 |
+| Flags | [flag-icons](https://github.com/lipis/flag-icons) | MIT |
+
+Google and Yandex do not allow their maps to be extracted, so nothing here comes from them.
+
+The car radio plays stations of Minsk from their own servers (`src/radio.ts`); it was not confirmed which of them the town receives over the air.
+
+Real: positions and outlines of streets, buildings, rails and water, street names, the lie of the land, most trees outside closed woods, the places on the map.
+Landmarks, schools, public buildings and the main street are modelled one by one from photographs. School No. 4 and its stadium are not on OpenStreetMap yet, so their spot in the grounds is a guess, and so is the exact place of some street furniture. Storeys of the flats are counted in photographs or judged by their shadows.
+Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and people. The painted walls carry plain local patterns, not the real murals.
+
+## Rebuild the town
+
+`public/world` and `public/tex` are committed, so this is only needed for fresh map data.
+
+1. Save four Overpass answers in `data/osm`, box `B=(53.440,26.680,53.530,26.830)`, each with `out body geom` (nodes: `out body`):
+   `b.json` buildings; `r.json` highway, railway, barrier, power; `l.json` landuse, natural, leisure, waterway, amenity, man_made, place, bridge; `n.json` every node with a tag.
+2. `python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow shapely mapbox_earcut rasterio pyproj`
+3. `.venv/bin/python tools/fetch.py`, then `tools/build_assets.py`, then `tools/build_world.py`.
+
+## Alone or together
+
+- **Alone**: any season, hour and weather, or the real ones (key T). This is also what happens when no server answers, so `dist/` can be put on any static host.
+- **Together**: names over heads, messages heard within 40 m (Enter), cars anyone can take, one real weather for all. The cover says how many are in town.
+
+The server keeps everything in memory: no accounts, no database, no log of messages. Traffic and passers-by are each visitor's own.
+
+Against robots: only pages of the same address may connect, a small sum to solve before entering, limits per address and per person, checked positions,
+and Cloudflare Turnstile when both of its keys are set. A visitor silent for two minutes or still for fifteen is let go.
+
+| Variable | Meaning |
+| --- | --- |
+| `CAP` | how many may be in town at once, 100 |
+| `ORIGINS` | other page addresses allowed to connect, with commas, as `https://example.org` |
+| `TURNSTILE_SITEKEY`, `TURNSTILE_SECRET` | keys of Cloudflare Turnstile; without both the check is off |
+| `PORT`, `TRUST_PROXY` | Node only. `TRUST_PROXY=0` when no proxy stands in front |
+
+## Deploy
+
+**Any server with Docker**: build the `Dockerfile`: one Node process on port 3000, health at `/healthz`.
+
+**Cloudflare** serves https://alexgolikov.space/stowbtsy/: `pnpm web` builds and deploys (`wrangler.jsonc`; `server/worker.ts` with one Durable Object).
+It takes only `/stowbtsy` of the site, so its front page is not touched. The first time on a computer: `npx wrangler login`.
+The shared town (a Durable Object) needs the account to have a `workers.dev` name; this one has it. On another account make it once by opening Workers in the dashboard; until then `pnpm web:solo` deploys the page alone.
+For Turnstile, make a widget for that address in the Cloudflare dashboard, put its site key into `vars.TURNSTILE_SITEKEY` in `wrangler.jsonc`,
+run `npx wrangler secret put TURNSTILE_SECRET` and deploy again. The secret never goes into a file here.
+
+Each address has a shared town of its own: people at one do not see people at the other.
+
+The free plan has a daily limit on requests and on the time the shared town is open; when it is used up, the page goes on alone.
+
+## How many people it carries
+
+Measured on 2026-12-26 on a Mac, everybody walking at once: 60 people take 3 % of one core, 250 take 9 %, and a message arrives within 8 ms. A page with 98 others within 40 m keeps 60 frames a second.
+On Cloudflare one Durable Object takes about 1,000 messages a second. A person sends 8 a second near others and fewer than one when nobody is within 450 m, so about 120 may walk in one crowd. `CAP` is 100.
+The free plan counts 20 messages as one request and gives 100,000 requests a day: about 70 hours of walking in company, added up over everybody, and several times more when people are apart.
+
+## Statistics
+
+The public address counts visits with PostHog, in the same project as the front page of the site: `$pageview`, `town_start` (on foot, bicycle or car, language, together or alone), `town_online` (`online`: how many were in town), `town_here` (every five minutes) and `town_photo`. PostHog adds the country itself.
+The peak is the largest `online` of `town_online` by hour or day. No names and no messages are sent. Any other address sends nothing.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The town itself (`data/osm`, `public/world`) derives from OpenStreetMap and is under the ODbL; see [LICENSE-DATA.md](LICENSE-DATA.md) for it and for the credits that must stay on the screen.
