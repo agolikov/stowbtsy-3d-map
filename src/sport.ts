@@ -74,7 +74,7 @@ export function stadium(B: Builder) {
   const n = TRACK.length, off = (d: number) => { const o = outset(TRACK, d), s = outset(TRACK, 1), A = (p: P2[]) => Math.abs(p.reduce((q, a, i) => { const c = p[(i + 1) % n]; return q + a[0] * c[1] - c[0] * a[1]; }, 0)); return A(s) > A(TRACK) ? o : outset(TRACK, -d); }, out = off(2.4), inn = off(-2.4);
   cover('track', ...TRACK.map((_, i): P2[] => { const j = (i + 1) % n; return [out[i], out[j], inn[j], inn[i]]; })); for (const d of [-2.3, 0, 2.3]) { const o = off(d); cover('trackline', ...o.map((a, i) => stripe(a, o[(i + 1) % n], .16))); }
   pitch(B, (PITCH[0][0] + PITCH[2][0]) / 2, (PITCH[0][1] + PITCH[2][1]) / 2, Math.atan2(PITCH[2][1] - PITCH[1][1], PITCH[2][0] - PITCH[1][0]), 50, 30.5, [[1.5, 1], [30, -6], [-34, 9]]); pitches(B);
-  stand(B); rail(B, off(3.6)); gate(B);
+  stand(B); rail(B, off(3.6)); gate(B); cover('pave', stripe([-987, 912.3], [-991.6, 920.8], 2.2)); // the way in to the fenced pitch from Mickiewicza Street
 }
 function stand(B: Builder) {
   const c: P2 = [-453.5, 331.2], a = -.899, t = frame(B, c[0], c[1], a, 0), E = 24.8, hs = [-E, -12, 0, 12, E].flatMap(u => [-2.4, 2.4].map(v => heightAt(...t.P(u, v)))), y = Math.max(...hs), lo = Math.min(...hs) - y - .4, f = frame(B, c[0], c[1], a, y), YEL = hex(0xf0b81e), BLU = hex(0x2a3f9e), W: V3 = [.84, .85, .86], rows = [0, 1, 2, 3].map(i => ({ v: 1.35 - i * .92, h: .42 + i * .38 }));

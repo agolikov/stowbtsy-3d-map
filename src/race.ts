@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clamp, ctx, damp, hex, wrap } from './core';
-import { groundAt } from './world';
+import { groundAt, posts } from './world';
 import { now as air } from './sky';
-import { ask, crowd, driveOf, look, me, place } from './player';
+import { ask, crowd, driveOf, events, look, me, place } from './player';
 import { Ride, drop, newRide, rides, settle } from './rides';
 import { CARCS } from './look';
 import { Garb, garbOf } from './folk';
@@ -11,7 +11,7 @@ import { spanOf } from './cars';
 import { goesBy } from './audio';
 import type { Peer } from './net';
 import type { Track } from './tracks';
-import { COUNTDOWN } from './tracks';
+import { COUNTDOWN, RACERS } from './tracks';
 import { Course, along, courseOf, heading, idx, paceOf, spotOn } from './course';
 
 /** One race from the grid to the finish: the clock, the checkpoints, the rivals, and what of it stands on the road. The screens are in racing.ts. */
@@ -19,7 +19,7 @@ export interface Foe { no: number; ride: Ride; garb: Garb; s: number; v: number;
 /** A friend in the same race; `done` comes from the server, below zero for one who gave up. */
 export interface Mate { peer: Peer | null; id: number; name: string; s: number; done: number }
 export interface Best { ms: number; marks: number[] }
-export interface Run { t: Track; c: Course; kind: string; net: boolean; ms: number; s: number; goal: number; next: number; of: number; marks: number[]; best: Best | null; done: number; over: number; missed: boolean; wrong: number; slot: number; foes: Foe[]; mates: Mate[]; pace: number[]; laps: number[] }
+export interface Run { t: Track; c: Course; kind: string; net: boolean; ms: number; s: number; goal: number; next: number; of: number; marks: number[]; best: Best | null; done: number; over: number; missed: boolean; wrong: number; slot: number; foes: Foe[]; mates: Mate[]; pace: number[]; laps: number[]; /** how far from the middle of the road the unseen walls stand, at every step; null without them */ wall: number[] | null }
 export let run: Run | null = null;
 export const on = { tick: (_n: number) => {}, mark: (_ahead: number | null, _lap: number) => {}, missed: () => {}, end: () => {} };
 
@@ -31,16 +31,31 @@ export const lapOf = (r: Run) => Math.min(r.t.laps, Math.floor((Math.max(1, r.ne
 function grid(c: Course, k: number) { const s = c.start - (7 + (k >> 1) * 8.5 + (k & 1) * 3) / ds(c), i = idx(c, Math.round(s)), h = heading(c, i), o = Math.min(1.75, c.w[i] - 1.3) * (k & 1 ? -1 : 1); return { s, x: c.x[i] - Math.sin(h) * o, z: c.z[i] + Math.cos(h) * o, y: c.y[i], h, o }; }
 const put = (x: number, y: number, z: number, h: number) => { place(x, z, h, 'car'); me.y = groundAt(x, z, y + 1.2); };
 
-/** Lines everybody up. `rivals` is how good the town's own drivers are, 0 for none; `mates` are the others of a common race, `slot` the own place on the grid. */
-export function line(t: Track, kind: string, best: Best | null, rivals: number, mates: Mate[] | null, slot: number) {
-  quit(); const c = courseOf(t), D = driveOf(kind), n = rivals ? 3 : 0, m = c.gates.length - 1; const own = mates ? slot : n;
-  run = { t, c, kind, net: !!mates, ms: -COUNTDOWN, s: c.start, goal: c.start + (c.loop ? c.n * t.laps : c.end - c.start), next: 1, of: m * t.laps, marks: [], best, done: 0, over: 0, missed: false, wrong: 0, slot: own, foes: [], mates: mates ?? [], pace: paceOf(c, SIDE * D.hold * air.grip * HOLD, STOP * Math.max(1, D.hold) * air.grip * .82, D.top), laps: [] };
+/** Lines everybody up. `many` of the town's own drivers take part, `rivals` is how good they are, 1 to 3; `mates` are the others of a common race, `slot` the own place on the grid. */
+export function line(t: Track, kind: string, best: Best | null, rivals: number, many: number, mates: Mate[] | null, slot: number, walled: boolean) {
+  quit(); posts.stop = !walled; const c = courseOf(t), D = driveOf(kind), n = mates ? 0 : clamp(many, 0, RACERS - 1), m = c.gates.length - 1; const own = mates ? slot : n;
+  run = { t, c, kind, net: !!mates, ms: -COUNTDOWN, s: c.start, goal: c.start + (c.loop ? c.n * t.laps : c.end - c.start), next: 1, of: m * t.laps, marks: [], best, done: 0, over: 0, missed: false, wrong: 0, slot: own, foes: [], mates: mates ?? [], pace: paceOf(c, SIDE * D.hold * air.grip * HOLD, STOP * Math.max(1, D.hold) * air.grip * .82, D.top), laps: [], wall: walled ? wallOf(c) : null };
   for (let i = 0; i < n; i++) { const g = grid(c, i), id = 'r' + i, ride = newRide({ id, kind, tint: hex(CARCS[(look.carC + 2 + i * 2) % CARCS.length]), x: g.x, y: g.y, z: g.z, h: g.h }); ride.by = 'race'; rides.set(id, ride); settle(ride); run.foes.push({ no: i, ride, garb: garbOf(asLook({ sex: i === 1 ? 'f' : 'm', coat: i * 2 + 1 })), s: g.s, v: 0, o: 0, lane: g.o, skill: [0, .76, .88, .99][rivals] * (1 - i * .025), done: 0, roll: 0 }); }
   const g = grid(c, own); put(g.x, g.y, g.z, g.h); me.v = 0; run.s = g.s; for (const f of run.foes) f.o = side(c, f.ride.x, f.ride.z, f.s); furnish(c);
 }
+/** Where the unseen walls stand: a little beyond the edge of the asphalt, wider at the bends, and never narrowing at once. */
+function wallOf(c: Course): number[] {
+  const k = ds(c), at = c.w.map((w, i) => { let b = 0; for (let j = -5; j <= 5; j++) b = Math.max(b, Math.abs(c.bend[idx(c, i + j)])); return w + .6 + 1.4 * clamp((b - .02) / .03, 0, 1); });
+  return at.map((_, i) => { let m = 0; for (let j = -14; j <= 14; j++) m = Math.max(m, at[idx(c, i + j)] - Math.abs(j) * k * .1); return m; });
+}
+/** Keeps the whole car, nose and tail too, on the track, short of the posts and trees beside it: it slides along the wall and loses a little speed, and its nose turns along the road. */
+let bumped = 0;
+function keep(r: Run, from: number, to: number, dt: number) {
+  bumped -= dt; if (!r.wall) return; const c = r.c, q = along(c, me.x, me.z, from, to), i = Math.floor(q.s), f = q.s - i, a = idx(c, i), b = idx(c, i + 1), edge = r.wall[a] + (r.wall[b] - r.wall[a]) * f; if (q.d < .05) return;
+  const px = c.x[a] + (c.x[b] - c.x[a]) * f, pz = c.z[a] + (c.z[b] - c.z[a]) * f, nx = (me.x - px) / q.d, nz = (me.z - pz) / q.d, on = Math.abs(Math.cos(me.h) * nx + Math.sin(me.h) * nz), lim = Math.max(.3, edge - on * 2.3 - Math.sqrt(1 - Math.min(1, on * on)) * .95); if (q.d <= lim) return;
+  // no farther out than it is, and back inside gently, for at a sharp bend the wall may come from the side at once
+  const s = Math.sign(me.v) || 1, out = (Math.cos(me.h) * nx + Math.sin(me.h) * nz) * s, back = Math.min(q.d - lim, (Math.max(0, out) * Math.abs(me.v) + 4) * dt); me.x -= nx * back; me.z -= nz * back; if (out <= 0) return; if (out * Math.abs(me.v) > 2.5 && bumped < 0) { events.hit(Math.min(3, out * Math.abs(me.v) * .25)); bumped = .5; }
+  const l = Math.hypot(c.x[b] - c.x[a], c.z[b] - c.z[a]) || 1, onto = ((c.x[b] - c.x[a]) * nx + (c.z[b] - c.z[a]) * nz) / l; if (Math.abs(onto) > .6) { me.v = 0; return; } // the end of the stretch that may be driven, not its side
+  const way = Math.atan2(c.z[b] - c.z[a], c.x[b] - c.x[a]), turn = Math.cos(way - me.h) < -.5 ? way + Math.PI : way; me.h = wrap(me.h + wrap(turn - me.h) * Math.min(1, dt * 7)); me.v *= Math.max(0, 1 - out * out * dt * 5 - dt * .25);
+}
 /** How far to the right of the driving line somebody is. */
 const side = (c: Course, x: number, z: number, s: number) => { const p = spotOn(c, s), h = p.h; return -(x - p.x) * Math.sin(h) + (z - p.z) * Math.cos(h); };
-export function quit() { if (!run) return; for (const f of run.foes) drop(f.ride.id); run = null; bare(); }
+export function quit() { if (!run) return; for (const f of run.foes) drop(f.ride.id); run = null; posts.stop = true; bare(); }
 /** Back to the last checkpoint, standing, with the road ahead. */
 export function again() { const r = run; if (!r || r.done || r.ms < 0) return; const s = Math.max(markAt(r, r.next - 1), r.c.start) + 1, i = idx(r.c, s); put(r.c.lx[i], r.c.y[i], r.c.lz[i], heading(r.c, i)); r.s = s; r.missed = false; r.wrong = 0; }
 /** The hands are held on the grid, and the car rolls out after the finish. */
@@ -54,7 +69,7 @@ export function pilot(cap = 1e9, stop = 0) {
 /** One moment of the race; `ms` is the common clock when friends race, otherwise the time runs only while the game does. */
 export function step(dt: number, ms: number | null) {
   const r = run; if (!r) return; const c = r.c, k = ds(c), was = r.ms; r.ms = ms ?? r.ms + dt * 1000; for (const n of [3000, 2000, 1000, 0]) if (was < -n && r.ms >= -n) on.tick(n / 1000);
-  const lo = markAt(r, r.next - 1), hi = r.done ? r.goal + 90 : markAt(r, r.next), q = along(c, me.x, me.z, lo - 20, hi + (r.done ? 0 : 16)); r.s = q.s;
+  const lo = markAt(r, r.next - 1), hi = r.done ? r.goal + 90 : markAt(r, r.next); if (r.ms >= 0) keep(r, lo - 20, hi + (r.done ? 0 : 16), dt); const q = along(c, me.x, me.z, lo - 20, hi + (r.done ? 0 : 16)); r.s = q.s;
   if (r.ms >= 0 && !r.done) {
     const g = c.gates[(r.next - 1) % (c.gates.length - 1) + 1], C = Math.cos(g.h), S = Math.sin(g.h), dx = me.x - g.x, dz = me.z - g.z, f = dx * C + dz * S, l = Math.abs(-dx * S + dz * C); const near = r.s > hi - 40;
     if (near && f >= -1.5 && f < 26 && l < g.w + 4.5) pass(r); else { const m = near && r.s > hi + 9; if (m && !r.missed) { r.missed = true; on.missed(); } else if (!m && r.s < hi - 3) r.missed = false; }
@@ -115,7 +130,7 @@ function draw(r: Run) {
   // the line: blue where the car may go faster, amber where it is time to lift, red where to brake
   let n = 0; const brake = STOP * Math.max(1, driveOf(r.kind).hold) * air.grip * .82, i0 = Math.ceil(r.s / 2) * 2, reach = clamp(12 + me.v * .75, 16, LINE); if (!r.done) for (let i = i0; n < reach && i < r.goal + (c.loop ? 0 : 8); i += 2) { const a = idx(c, i), d = (i - r.s) * k; if (d < 2.5) continue; const can = Math.sqrt(r.pace[a] ** 2 + 2 * brake * Math.max(0, d - me.v * .25)), q = me.v / Math.max(1, can), h = heading(c, i), b = idx(c, i + 1); e4.set(0, -h, Math.atan2(c.y[b] - c.y[a], k), 'YZX'); m4.compose(v4.set(c.lx[a], c.y[a] + .1, c.lz[a]), q4.setFromEuler(e4), one); K.line.setMatrixAt(n, m4); if (q > 1.03) col.setRGB(1, .06, .03); else if (q > .9) col.setRGB(1, .5, .02); else col.setRGB(.03, .36, 1); K.line.setColorAt(n, col.multiplyScalar(dim)); n++; }
   K.line.visible = n > 0; K.line.count = n; K.line.instanceMatrix.needsUpdate = true; K.line.instanceColor!.needsUpdate = true;
-  const m = c.gates.length - 1; let arch = r.ms < 1500 ? c.gates[0] : null; K.marks.forEach((M, j) => { const no = r.next + j, show = !r.done && no <= r.of; M.g.visible = show; if (!show) return; const g = c.gates[(no - 1) % m + 1]; if (g.i === c.end && no === r.of || g.i === c.end && c.loop) arch = j === 0 || !arch ? g : arch; M.g.position.set(g.x, g.y, g.z); M.g.rotation.y = -g.h; const w = g.w + 1.1; M.posts.forEach((p, q) => { const s = q ? -1 : 1; p.position.z = s * w; p.rotation.y = -s * Math.PI / 2; }); M.veil.rotation.y = Math.PI / 2; M.veil.scale.x = 2 * w; M.mat.uniforms.t.value = t; M.mat.uniforms.k.value = j ? .35 : 1; M.glow.color.setRGB(1, .43, .03).multiplyScalar(dim * (j ? .45 : 1)); });
+  const m = c.gates.length - 1; let arch = r.ms < 1500 ? c.gates[0] : null; K.marks.forEach((M, j) => { const no = r.next + j, show = !r.done && no <= r.of; M.g.visible = show; if (!show) return; const g = c.gates[(no - 1) % m + 1]; if (g.i === c.end && no === r.of || g.i === c.end && c.loop) arch = j === 0 || !arch ? g : arch; M.g.position.set(g.x, g.y, g.z); M.g.rotation.y = -g.h; const w = g.w + 1.1; M.posts.forEach((p, q) => { const s = q ? -1 : 1; p.position.z = s * w; p.rotation.y = -s * Math.PI / 2; }); M.veil.rotation.y = Math.PI / 2; M.veil.scale.x = 2 * w; M.mat.uniforms.t.value = t; M.mat.uniforms.k.value = (j ? .35 : 1) * (1 - .45 * air.dark) * clamp((Math.hypot(g.x - ctx.camera.position.x, g.z - ctx.camera.position.z) - 5) / 20, 0, 1); M.glow.color.setRGB(1, .43, .03).multiplyScalar(dim * (j ? .45 : 1)); });
   if (r.done) arch = c.gates[m]; K.arch.visible = !!arch; if (arch) { const g = arch, w = g.w + 1.6; letter(r.ms < 1500 && !r.marks.length ? words.start : words.finish); K.arch.position.set(g.x, g.y - .1, g.z); K.arch.rotation.y = -g.h; let q = 1; for (const o of K.arch.children) { if (o.name === 'leg') { o.position.z = q * w; q = -q; } else if (o.name === 'face') o.scale.x = 2 * w; else o.scale.z = 2 * w; } }
 }
 /** For the maps: the track as a line, coarse enough to be drawn every frame. */

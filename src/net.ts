@@ -16,7 +16,7 @@ import { flagOf } from './flags';
 import type { Wx } from './wx';
 
 /** A race somebody has called: open to join until it is `on`. `who` holds the racers in the order of the grid, each with the time at the finish, 0 on the way, below zero for one who did not come. */
-export interface RaceCard { id: number; host: number; track: string; car: string; on: boolean; at: number; who: [id: number, ms: number, name: string][] }
+export interface RaceCard { id: number; host: number; track: string; car: string; walls: boolean; on: boolean; at: number; who: [id: number, ms: number, name: string][] }
 export const races = new Map<number, RaceCard>();
 
 /** Other people in the shared town. Without an answer from the server all of this stays quiet and the town works alone. */
@@ -24,7 +24,7 @@ export interface Peer { id: number; name: string; land: string; look: Look; garb
 export const peers = new Map<number, Peer>();
 export const net = { on: false, id: 0, name: '', land: '', tell: (_k: Key, ..._a: (string | number)[]) => {}, heard: (_who: string, _text: string) => {}, waved: (_p: Peer) => {}, changed: () => {}, taken: () => {}, raced: (_now: RaceCard | null, _was: RaceCard | null) => {}, /** the server has let me in, for the first time or anew */ entered: () => {}, /** in the same race: seen, but not bumped into */ ghost: (_p: Peer) => false };
 /** What the server's clock shows now, as near as the wire lets one know. */
-export const serverNow = () => Date.now() - skew, race = (m: { do: 'open' | 'set' | 'join' | 'go' | 'done' | 'alone' | 'leave'; id?: number; track?: string; car?: string; ms?: number }) => send({ t: 'race', ...m });
+export const serverNow = () => Date.now() - skew, race = (m: { do: 'open' | 'set' | 'join' | 'go' | 'done' | 'alone' | 'leave'; id?: number; track?: string; car?: string; walls?: boolean; ms?: number }) => send({ t: 'race', ...m });
 function raceIn(now: RaceCard | null, id: number) { const was = races.get(id) ?? null; now ? races.set(id, now) : races.delete(id); net.raced(now, was); }
 /** How many are in town now, or null when no server answers. */
 export async function askOnline(): Promise<number | null> { try { const r = await fetch('api/online', { signal: AbortSignal.timeout(5000), cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return typeof j.online === 'number' ? j.online : null; } catch { return null; } }

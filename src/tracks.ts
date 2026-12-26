@@ -11,6 +11,6 @@ export const TRACKS: Track[] = [
 ];
 export const trackOf = (id: unknown) => TRACKS.find(t => t.id === id);
 /** How many can race together, and how long from the word to the start. */
-export const RACERS = 8, COUNTDOWN = 6500;
+export const RACERS = 4, COUNTDOWN = 6500;
 /** Nothing here is faster than this, in milliseconds. */
 export const fastest = (t: Track) => t.km * t.laps * 1e6 / 78;

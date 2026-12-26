@@ -12,7 +12,7 @@ const mix3 = (a: C3, b: C3, t: number): C3 => [lerp(a[0], b[0], t), lerp(a[1], b
 function table(deg: number) { let i = 0; while (i < T.length - 2 && T[i + 1][0] < deg) i++; const a = T[i], b = T[i + 1], t = clamp((deg - a[0]) / (b[0] - a[0]), 0, 1); return { zen: mix3(a[1], b[1], t), hor: mix3(a[2], b[2], t), glow: mix3(a[3], b[3], t), sun: mix3(a[4], b[4], t), k: lerp(a[5], b[5], t) }; }
 
 /** What the sky is now. `set` it through `setAir`; the look follows within a few seconds. */
-export const now = { ms: 0, season: 'autumn' as Season, wx: chosen('partly', 'autumn'), alt: .6, az: 0, cloud: .45, rain: 0, snow: 0, white: 0, wet: 0, vis: 9500, dark: 0, wind: [2, 1], grip: 1, flash: 0, ice: 0 };
+export const now = { ms: 0, season: 'autumn' as Season, wx: chosen('partly', 'autumn'), alt: .6, az: 0, cloud: .45, rain: 0, snow: 0, white: 0, wet: 0, vis: 9500, dark: 0, wind: [2, 1], grip: 1, ice: 0 };
 let clock: () => number = () => Date.now(), jump = true; export const heardThunder = { f: () => {} }; const seasonal: ((s: Season, white: number) => void)[] = []; let told = '';
 /** Called when the leaves must change. */
 export const onSeason = (f: (s: Season, white: number) => void) => { seasonal.push(f); };
@@ -46,14 +46,14 @@ export function updateSky(dt: number) {
   sv.set(Math.sin(s.az) * Math.cos(s.alt), Math.sin(s.alt), -Math.cos(s.az) * Math.cos(s.alt)); u.sun.value.copy(sv); u.moon.value.set(-sv.x * .75, .55, -sv.z * .75).normalize(); u.turn.value = TURN + (Math.atan2(sv.z, sv.x) - PHOTO) / 6.2831853;
   u.zen.value.set(...t.zen); u.hor.value.set(...t.hor); u.glow.value.set(...t.glow); u.haze.value.set(...haze); u.cl.value.set(...cl); u.cd.value.set(...cd); u.sk.value.set(day * day, now.cloud, 1 - smooth(-12, -5, deg), 0);
   // the one lamp that throws shadows: the sun, and after dusk the moon
-  const bySun = deg > -1.5, k = (bySun ? t.k * smooth(-1.5, 2, deg) : .20 * smooth(-3, -9, deg)) * (1 - .94 * over) * (1 - .5 * smooth(1500, 300, now.vis)); L.copy(bySun ? sv : u.moon.value); if (L.y < .07) { L.y = .07; L.normalize(); } SUN.copy(L); ctx.csm.lightDirection.copy(L).negate(); for (const l of ctx.csm.lights) { l.intensity = k + now.flash * 2; bySun ? l.color.setRGB(...t.sun) : l.color.setRGB(.55, .70, 1); }
+  const bySun = deg > -1.5, k = (bySun ? t.k * smooth(-1.5, 2, deg) : .20 * smooth(-3, -9, deg)) * (1 - .94 * over) * (1 - .5 * smooth(1500, 300, now.vis)); L.copy(bySun ? sv : u.moon.value); if (L.y < .07) { L.y = .07; L.normalize(); } SUN.copy(L); ctx.csm.lightDirection.copy(L).negate(); for (const l of ctx.csm.lights) { l.intensity = k; bySun ? l.color.setRGB(...t.sun) : l.color.setRGB(.55, .70, 1); }
   const gl = mul(mix3([.19, .185, .12], [.75, .79, .86], now.white), (.02 + lum * .62) * (1 - .35 * over)); u.gnd.value.set(...gl);
   const fog = ctx.scene.fog as THREE.FogExp2; fog.color.setRGB(...haze); fog.density = clamp(2.42 / now.vis, .0002, .012); Object.assign(FOG.dir, { x: sv.x, y: sv.y, z: sv.z }); Object.assign(FOG.glow, { x: t.glow[0], y: t.glow[1], z: t.glow[2] }); FOG.k.value = .65 * (1 - over) * smooth(-14, -6, deg);
   // lit windows: many in the evening, a few in the night, some before work
   const h = (now.ms / 3600e3 + 3) % 24, lit = h > 16 && h < 23 ? .52 : h >= 23 ? .24 : h < 5 ? .07 : h < 9 ? .4 : .2; AIR.uW.value.set(now.white, now.wet, now.dark, lit * smooth(.12, .7, now.dark + over * .22)); AIR.uW2.value.set(now.ice, now.rain, now.snow, lum);
   // the surroundings mirrored in things, painted again when they have changed
   envAge += dt; const key = [Math.round(deg * (deg < 8 ? 1.4 : .5)), Math.round(now.cloud * 12), Math.round(now.white * 6), Math.round(s.az * 8), Math.round(now.rain * 5)].join(); if (key !== envKey && (envAge > .8 || jump)) { envKey = key; envAge = 0; const old = envRT; envRT = pm.fromScene(envScene, 0, 1, 100); ctx.scene.environment = envRT.texture; old?.dispose(); }
-  ctx.scene.environmentIntensity = 1.15 + 1.9 * now.dark + now.flash * 1.5; now.flash = Math.max(0, now.flash - dt * 4.5); if (w.kind === 'storm' && (thunder -= dt) < 0) { thunder = 7 + Math.random() * 16; now.flash = 1; heardThunder.f(); }
+  ctx.scene.environmentIntensity = 1.15 + 1.9 * now.dark; if (w.kind === 'storm' && (thunder -= dt) < 0) { thunder = 7 + Math.random() * 16; heardThunder.f(); } // heard only: a flash of the whole picture in the dark hurts the eyes
   const tell = now.season + +(now.white > .3); if (tell !== told) { told = tell; for (const q of seasonal) q(now.season, now.white); }
   const m = AIR.uG.value as THREE.Vector3; m.set(...({ winter: [.98, .84, .72], spring: [.72, 1.16, .62], summer: [.70, 1.05, .56], autumn: [1, 1, 1] }[now.season] as C3)); dome.position.copy(ctx.camera.position); dome.updateMatrixWorld(); fall(); haloes(); jump = false;
 }

@@ -9,7 +9,7 @@ import { COUNTDOWN, RACERS, fastest, trackOf } from '../src/tracks.ts';
 export interface Wire { send(s: string): void; close(code: number, why: string): void }
 export interface Options { cap?: number; sitekey?: string; secret?: string; log?: (s: string) => void }
 interface RideS { id: string; kind: string; tint: number[]; x: number; y: number; z: number; h: number; by: number | null; at: number; apart: string }
-interface RaceS { id: number; host: number; track: string; car: string; on: boolean; at: number; first: number; who: Map<number, number> }
+interface RaceS { id: number; host: number; track: string; car: string; walls: boolean; on: boolean; at: number; first: number; who: Map<number, number> }
 export interface Peer { id: number; ip: string; land: string; wire: Wire; in: boolean; name: string; look: Look; s: number[]; at: number; knots: [number, number[]][]; stale: boolean; drives: RideS | null; race: RaceS | null; /** '' in the town, otherwise the race this person has gone off to: those apart from each other neither see nor hear one another */ apart: string; seen: number; moved: number; ask: string; tokens: number; tokT: number; says: number; sayT: number; jumps: number; jumpT: number; bad: number; since: number; waved: Map<number, number> }
 
 /** Within sight movements are passed on as they come; of the rest of the town one position every two seconds is enough, for the map. */
@@ -107,17 +107,17 @@ export class Room {
     const r: RideS = { id: m.id, kind: old?.id[0] === 'u' ? m.kind : old?.kind ?? m.kind, tint: tint.map((v: number | null) => Math.round(v! * 100) / 100), x: x!, y: y!, z: z!, h: h!, by: m.by ? p.id : null, at: now, apart: p.apart }; this.rides.delete(r.id); this.rides.set(r.id, r); if (m.by) p.drives = r; this.part(p.apart, { t: 'ride', r: this.rideOut(r) }, p);
     if (this.rides.size > 240) for (const q of this.rides.values()) if (q.by === null) { this.rides.delete(q.id); this.all({ t: 'unride', id: q.id }); break; }
   }
-  private raceOut(r: RaceS) { return { id: r.id, host: r.host, track: r.track, car: r.car, on: r.on, at: r.at, who: [...r.who].map(([id, ms]) => [id, ms, this.peers.get(id)?.name ?? '']) }; }
+  private raceOut(r: RaceS) { return { id: r.id, host: r.host, track: r.track, car: r.car, walls: r.walls, on: r.on, at: r.at, who: [...r.who].map(([id, ms]) => [id, ms, this.peers.get(id)?.name ?? '']) }; }
   private tellRace(r: RaceS) { this.all({ t: 'race', r: this.raceOut(r) }); }
   /** Races: somebody calls one, others join, the host starts it, and each tells the own time at the finish. The town hears of every change, but not of the race itself: whoever races is apart from the town from the start until they leave the race. */
   private race(p: Peer, m: any, now: number) {
     const r = p.race, t = trackOf(m.track), okay = !!t && CARKINDS.includes(m.car);
-    if (m.do === 'open') { if (!okay || this.races.size >= 60) { p.bad++; return; } this.unrace(p); const n: RaceS = { id: this.raceNo++, host: p.id, track: t!.id, car: m.car, on: false, at: 0, first: 0, who: new Map([[p.id, 0]]) }; this.races.set(n.id, n); p.race = n; this.tellRace(n); }
+    if (m.do === 'open') { if (!okay || this.races.size >= 60) { p.bad++; return; } this.unrace(p); const n: RaceS = { id: this.raceNo++, host: p.id, track: t!.id, car: m.car, walls: m.walls !== false, on: false, at: 0, first: 0, who: new Map([[p.id, 0]]) }; this.races.set(n.id, n); p.race = n; this.tellRace(n); }
     else if (m.do === 'join') { const n = typeof m.id === 'number' ? this.races.get(m.id) : undefined; if (!n || n === r) return; if (n.on || n.who.size >= RACERS) { this.to(p, { t: 'race', r: this.raceOut(n) }); return; } this.unrace(p); n.who.set(p.id, 0); p.race = n; this.tellRace(n); }
     else if (m.do === 'alone') { this.unrace(p); this.move([p], 's' + p.id); }
     else if (m.do === 'leave') { this.unrace(p); this.move([p], ''); }
     else if (!r) return;
-    else if (m.do === 'set') { if (r.host !== p.id || r.on || !okay) return; r.track = t!.id; r.car = m.car; this.tellRace(r); }
+    else if (m.do === 'set') { if (r.host !== p.id || r.on || !okay) return; r.track = t!.id; r.car = m.car; r.walls = m.walls !== false; this.tellRace(r); }
     else if (m.do === 'go') { if (r.host !== p.id || r.on) return; r.on = true; r.at = now + COUNTDOWN; r.first = 0; for (const id of r.who.keys()) r.who.set(id, 0); this.move([...r.who.keys()].map(id => this.peers.get(id)!), 'r' + r.id); this.tellRace(r); }
     else if (m.do === 'done') { const ms = num(m.ms, 0, 36e5); if (!r.on || r.who.get(p.id) !== 0 || ms === null) return; if (ms < fastest(trackOf(r.track)!) || Math.abs(now - r.at - ms) > 5000) { p.bad++; return; } r.who.set(p.id, Math.round(ms)); r.first ||= now; this.settled(r); this.tellRace(r); }
   }

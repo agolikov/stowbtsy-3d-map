@@ -5,6 +5,7 @@ import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Room, sameSite } from './room.ts';
+import { onAir } from './onair.ts';
 
 const env = process.env, PORT = +(env.PORT ?? 3000), DIST = env.DIST ?? join(import.meta.dirname, '..', 'dist'), TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const room = new Room({ cap: +(env.CAP ?? 250), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET, log: s => console.log(s) });
@@ -16,6 +17,7 @@ const plain = (r: ServerResponse, code: number, text: string, type = 'text/plain
 const http = createServer((q, r) => {
   r.setHeader('X-Content-Type-Options', 'nosniff'); r.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); r.setHeader('X-Frame-Options', 'SAMEORIGIN'); if (q.method !== 'GET' && q.method !== 'HEAD') { plain(r, 405, 'no\n'); return; } let path: string; try { path = decodeURIComponent(new URL(q.url ?? '/', 'http://x').pathname); } catch { plain(r, 400, 'no\n'); return; }
   if (path === '/healthz') { plain(r, 200, 'ok\n'); return; } if (path === '/api/online') { plain(r, 200, JSON.stringify({ online: room.online, cap: room.cap }), 'application/json'); return; }
+  if (path === '/api/track') { const t = onAir(new URL(q.url ?? '/', 'http://x').searchParams.get('s')); if (!t) plain(r, 404, 'no\n'); else void t.then(s => plain(r, 200, JSON.stringify({ t: s }), 'application/json')); return; }
   const f = files.get(path === '/' ? '/index.html' : path); if (!f) { plain(r, 404, 'not found\n'); return; } const fixed = path.startsWith('/assets/'); r.setHeader('ETag', f.tag); r.setHeader('Cache-Control', fixed ? 'public, max-age=31536000, immutable' : 'no-cache'); r.setHeader('Vary', 'Accept-Encoding'); if (q.headers['if-none-match'] === f.tag) { r.writeHead(304); r.end(); return; }
   const gz = f.gz > 0 && /\bgzip\b/.test(String(q.headers['accept-encoding'] ?? '')); r.setHeader('Content-Type', f.type); r.setHeader('Content-Length', gz ? f.gz : f.size); if (gz) r.setHeader('Content-Encoding', 'gzip'); r.writeHead(200); if (q.method === 'HEAD') { r.end(); return; } createReadStream(gz ? f.path + '.gz' : f.path).on('error', () => r.destroy()).pipe(r);
 });

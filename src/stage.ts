@@ -60,10 +60,12 @@ let slowFor = 0, fastFor = 0, comebacks = 0; export function setTier(t: number) 
 const seenAt = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]; let shadowN = 0;
 /** Distant shadows are redrawn less often, but at once when the view turns. */
 function shadows() { shadowN++; ctx.csm.lights.forEach((l, i) => { const s = l.shadow; s.autoUpdate = false; const turned = seenAt[i].angleTo(ctx.camera.quaternion) > [0, .02, .045][i]; if (i === 0 || turned || (shadowN + i) % ((i === 1 ? 2 : 4) * (1 + perf.tier)) === 0) { s.needsUpdate = true; seenAt[i].copy(ctx.camera.quaternion); } }); }
+let late = false;
 export function render(dt: number) {
+  if (late) { late = false; resize(); } // before the picture is drawn: a new size wipes the canvas
   ctx.camera.updateMatrixWorld(); U.eye.value.copy(ctx.camera.position); ctx.csm.update(); shadows(); ctx.renderer.info.reset(); composer.render(dt); perf.calls = ctx.renderer.info.render.calls; perf.tris = ctx.renderer.info.render.triangles;
   // sharpness gives way when the computer cannot keep up, and comes back when it can
-  if (dt < .2 && !document.hidden) perf.ms = damp(perf.ms, dt * 1000, 1.2, dt); perf.low += dt; if (perf.auto && perf.low > 2.5) { perf.low = 0; const s = clamp(perf.ms > 25 ? scale * .86 : perf.ms < 17.5 ? scale * 1.07 : scale, .5, 1); if (Math.abs(s - scale) > .02) { scale = s; resize(); } slowFor = perf.ms > 27 && scale < .62 ? slowFor + 1 : 0; if (slowFor > 1 && perf.tier < 2) { slowFor = 0; setTier(perf.tier + 1); }
+  if (dt < .2 && !document.hidden) perf.ms = damp(perf.ms, dt * 1000, 1.2, dt); perf.low += dt; if (perf.auto && perf.low > 2.5) { perf.low = 0; const s = clamp(perf.ms > 25 ? scale * .86 : perf.ms < 17.5 ? scale * 1.07 : scale, .5, 1); if (Math.abs(s - scale) > .02) { scale = s; late = true; } slowFor = perf.ms > 27 && scale < .62 ? slowFor + 1 : 0; if (slowFor > 1 && perf.tier < 2) { slowFor = 0; setTier(perf.tier + 1); }
     // a passing slowdown should not cost the picture for good, but a slow computer should not swing to and fro
     fastFor = perf.tier && perf.ms < 18 && scale > .95 ? fastFor + 1 : 0; if (fastFor > 4 && comebacks < 4) { fastFor = 0; comebacks++; setTier(perf.tier - 1); } }
 }

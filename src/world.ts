@@ -161,6 +161,8 @@ export function fell(q: [number, number][]) {
   const k = arr<'uint8'>('tree_k'), xs = q.map(p => p[0]), zs = q.map(p => p[1]), c = (v: number) => Math.min(gn - 1, Math.max(0, Math.floor((v + 3840) / G)));
   for (let j = c(Math.min(...zs)); j <= c(Math.max(...zs)); j++) for (let i = c(Math.min(...xs)); i <= c(Math.max(...xs)); i++) for (const t of trunks[j * gn + i] ?? []) if (t.length > 3 && t[2] > 0 && within(q, t[0], t[1])) { k[2 * t[3] + 1] = 0; t[2] = -99; }
 }
+/** In a race with unseen walls the wall alone holds the car, or a post at the kerb of a sharp bend would stop it dead. */
+export const posts = { stop: true };
 /** Pushes a circle out of walls, fences and trunks. Returns how hard it hit, and the way out. */
 export function collide(pos: { x: number; z: number }, r: number, y: number, fences = true) {
   let hit = 0, nx = 0, nz = 0;
@@ -172,7 +174,7 @@ export function collide(pos: { x: number; z: number }, r: number, y: number, fen
       if (w[4] === -999 ? !fences || y < w[5] - 1.2 : w[4] < y) continue;
       const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((pos.x - w[0]) * dx + (pos.z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); push(w[0] + dx * t, w[1] + dz * t, r);
     }
-    for (const t of trunks[c] ?? []) push(t[0], t[1], r + t[2]);
+    if (posts.stop) for (const t of trunks[c] ?? []) push(t[0], t[1], r + t[2]);
   }
   for (const s of solids.values()) if (s.length && Math.abs(s[0][0] - pos.x) < 14 && Math.abs(s[0][1] - pos.z) < 14) for (const t of s) push(t[0], t[1], r + t[2]);
   return { hit, nx, nz };
