@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Builder, U, V3, clamp, ctx, damp, hex, lerp, wrap, built } from './core';
-import { W, collide, deckAt, groundAt, heightAt, insideOf, streetSpot, surfaceAt, waterAt, Surface } from './world';
+import { W, posts, collide, deckAt, groundAt, heightAt, insideOf, streetSpot, surfaceAt, waterAt, Surface } from './world';
 import { BikeStyle, GRIP, PARTS, Pose, SIT, bikeBars, bikeFrame, bikeWheel, crank, fist, geoOf, pose, sleeve, wristOf } from './models';
 import { alight, cockpit, dash, deck, lights, rim, themeOf } from './cabin';
 import { tractorDesk } from './machines';
@@ -11,13 +11,16 @@ import { CARCS, Look, asLook } from './look';
 import { lens } from './stage';
 import { cabin, now as air } from './sky';
 import { t } from './i18n';
+import { Bar, barNear, behind, feetAt, hangPose } from './pullups';
 
 export type Mode = 'foot' | 'bike' | 'car';
 export const keys = new Set<string>();
 /** What the hands ask for: keyboard, touch and gamepad end up here. */
 export const ask = { x: 0, y: 0, run: false, brake: false, lookX: 0, lookY: 0, /** where a real steering wheel stands, -1 to 1: the front wheels follow it at once */ turn: null as number | null };
-export const me = { mode: 'foot' as Mode, x: 0, y: 0, z: 0, h: 0, v: 0, vy: 0, side: 0, yaw: 0, pitch: 0, steer: 0, lean: 0, first: true, surface: 'asphalt' as Surface, air: false, dist: 0, bump: 0, roll: 0, nose: 0, gear: 0, rev: 0, step: 0, moved: 0, ride: null as Ride | null, leaving: false };
-export const events = { hit: (_: number) => {}, step: (_: Surface, _r: boolean) => {}, edge: () => {}, wet: () => {}, door: (_open: boolean) => {}, out: () => {} };
+export const me = { mode: 'foot' as Mode, x: 0, y: 0, z: 0, h: 0, v: 0, vy: 0, side: 0, yaw: 0, pitch: 0, steer: 0, lean: 0, first: true, surface: 'asphalt' as Surface, air: false, dist: 0, bump: 0, roll: 0, nose: 0, gear: 0, rev: 0, step: 0, moved: 0, ride: null as Ride | null, leaving: false, hang: null as Hang | null };
+/** Hanging from a bar: how far up, how many times the chin was over it, and how much strength the arms have left. `t` runs while the hands reach for it. */
+export interface Hang { bar: Bar; k: number; n: number; up: boolean; force: number; pull: number; t: number; x: number; y: number; z: number; /** the view before, own eyes or from outside: on the bar one is seen from the side */ first: boolean }
+export const events = { hit: (_: number) => {}, step: (_: Surface, _r: boolean) => {}, edge: () => {}, wet: () => {}, door: (_open: boolean) => {}, out: () => {}, /** a pull-up done, or the hands let go because the arms are tired */ pull: (_n: number, _tired: boolean) => {} };
 const GLOVE = hex(0x2c2a2a), OWN = 'me', moto = () => look.bike === 'moto';
 /** Where the bicycle was left. */
 export const left = { bike: { x: 0, z: 0, h: 0, y: 0, out: false } };
@@ -71,7 +74,7 @@ const ODD: Record<string, Partial<Drive>> = { lambo: { acc: 10, pow: 275, top: 7
 export const engine = () => me.mode === 'bike' ? moto() ? 'moto' as const : undefined : me.mode !== 'car' || !me.ride ? undefined : ({ lambo: 'sport', tesla: 'electric', tractor: 'farm', truck: 'farm', bus: 'farm' } as const)[me.ride.kind as 'lambo']; const drives = new Map<string, Drive>();
 export function driveOf(kind: string): Drive { let d = drives.get(kind); if (!d) { const s = shapeOf(kind), p = spanOf(kind), r = p.w / 2 + .01, n = Math.max(3, Math.ceil((p.x1 - p.x0 - 2 * r) / 1.6) + 1), big = kind === 'bus' || kind === 'truck'; drives.set(kind, d = { wb: kind === 'truck' ? 5.2 : s.xf - s.xb, pts: Array.from({ length: n }, (_, i) => p.x0 + r + (p.x1 - p.x0 - 2 * r) * i / (n - 1)), r, pull: big ? .42 : kind === 'van' ? .74 : kind === 'sedan' ? .78 : kind === 'suv' ? 1.05 : 1, top: big ? 24 : kind === 'sedan' || kind === 'van' ? 33 : 40, acc: 4.4, pow: 62, hold: 1, soft: 1, k: 1, ...ODD[kind] }); } return d; }
 export function place(x: number, z: number, h: number, mode = me.mode) {
-  if (act) { act.set.g.visible = false; if (act.out || me.mode === 'foot') act.ride.by = null; act = null; me.ride = null; } if (mode === 'car' && !me.ride) { const r = fetchCar(x, z, h); r.by = 'me'; me.ride = r; } else if (mode !== 'car' && me.ride) letGo(); glide.t = glide.d;
+  unhang();  if (act) { act.set.g.visible = false; if (act.out || me.mode === 'foot') act.ride.by = null; act = null; me.ride = null; } if (mode === 'car' && !me.ride) { const r = fetchCar(x, z, h); r.by = 'me'; me.ride = r; } else if (mode !== 'car' && me.ride) letGo(); glide.t = glide.d;
   me.x = x; me.z = z; me.h = h; me.v = 0; me.side = 0; me.vy = 0; me.mode = mode; me.yaw = 0; me.pitch = 0; me.steer = 0; me.lean = 0; me.y = groundAt(x, z); prevYaw = h; camD = 0; for (let i = 0; i < 6; i++) if (!collide(me, mode === 'car' ? 1 : .4, me.y).hit) break;
 }
 /** To the nearest street, in the present mode. */
@@ -93,14 +96,26 @@ export function fetchCar(x = me.x, z = me.z, toward: number | undefined = me.h) 
 export function swapCar() { const r = rides.get(OWN); if (!r || act) return; const inIt = me.ride === r; if (!inIt && r.by) return; const at = { x: r.x, y: r.y, z: r.z, h: r.h }; if (inIt) me.ride = null; drop(OWN); const n = newRide({ id: OWN, kind: ownKind(), tint: hex(CARCS[look.carC]), ...at }); rides.set(OWN, n); settle(n); if (inIt) { const v = me.v; sitIn(n); me.v = Math.min(v, driveOf(n.kind).top); } else rest(n); }
 /** Changes how you move at once; the thing you leave stays where it is. */
 export function switchTo(m: Mode) {
-  if (m === me.mode || act) return; const from = me.mode, facing = me.h; if (from === 'bike') Object.assign(left.bike, { x: me.x, z: me.z, h: me.h, y: me.y, out: true }); if (from === 'car') letGo();
+  if (m === me.mode || act) return; unhang(); const from = me.mode, facing = me.h; if (from === 'bike') Object.assign(left.bike, { x: me.x, z: me.z, h: me.h, y: me.y, out: true }); if (from === 'car') letGo();
   if (m === 'foot') { const s = from === 'car' ? 1.75 : .75; for (const k of [-1, 1]) { const p = { x: me.x - Math.sin(facing) * k * s, z: me.z + Math.cos(facing) * k * s }; if (!collide(p, .3, me.y).hit && insideOf(p.x, p.z) < 0) { me.x = p.x; me.z = p.z; break; } } me.mode = 'foot'; still(); }
   else if (m === 'bike') { if (from === 'car') { me.x -= Math.sin(facing) * -1.7; me.z += Math.cos(facing) * -1.7; } left.bike.out = false; me.mode = m; still(); } else { sitIn(fetchCar(me.x, me.z, facing)); collide(me, 1, me.y); }
   me.y = groundAt(me.x, me.z, me.y + .6);
 }
 /** What is within reach of the hand: the own bicycle or any car that stands. */
-export function atHand(): { bike: true } | { car: Offer } | null { if (me.mode !== 'foot' || act) return null; const l = left.bike, d = l.out ? Math.hypot(l.x - me.x, l.z - me.z) : 9, o = reach(me.x, me.z); if (d < 2.2 && (!o || d < 1.2)) return { bike: true }; return o ? { car: o } : null; }
+export function atHand(): { bike: true } | { car: Offer } | { bar: Bar } | null { if (me.mode !== 'foot' || act || me.hang) return null; const b = barNear(me.x, me.z); if (b && !crowd.some(c => Math.hypot(c[0] - b.x, c[1] - b.z) < .5)) return { bar: b }; const l = left.bike, d = l.out ? Math.hypot(l.x - me.x, l.z - me.z) : 9, o = reach(me.x, me.z); if (d < 2.2 && (!o || d < 1.2)) return { bike: true }; return o ? { car: o } : null; }
 export function getOn() { const l = left.bike; me.x = l.x; me.z = l.z; me.h = l.h; l.out = false; me.mode = 'bike'; still(); }
+/** Jumps up to a bar and hangs from it, facing the way one came. */
+export function grab(b: Bar) { if (act || me.mode !== 'foot' || me.hang) return; const h = b.a + Math.PI / 2; me.h = wrap(Math.cos(h - me.h) >= 0 ? h : h + Math.PI); me.v = me.side = me.vy = 0; me.air = false; drift(.4); prevYaw = me.h; me.hang = { bar: b, k: 0, n: 0, up: false, force: 1, pull: 0, t: 0, x: me.x, y: me.y, z: me.z, first: me.first }; me.first = false; me.yaw = .8; me.pitch = 0; camD = 0; }
+function unhang() { if (!me.hang) return; if (me.hang.first) me.first = true; me.hang = null; me.yaw = 0; }
+/** Lets go of the bar and lands on the feet. */
+export function letDown() { if (!me.hang) return; drift(.35); unhang(); prevYaw = me.h; camD = 0; me.vy = 0; me.air = true; }
+function hanging(dt: number) {
+  const q = me.hang!, b = q.bar; q.t = Math.min(1, q.t + dt / .32); me.yaw = clamp(me.yaw + ask.lookX, -2.2, 2.2); me.pitch = clamp(me.pitch + ask.lookY, -1.35, 1.35); me.v = me.side = 0; me.moved = 0;
+  // the arms tire with every time and rest a little while hanging still
+  const want = q.t === 1 && (ask.y > .3 || ask.brake) && !(q.up && q.k > .985); q.pull = damp(q.pull, want ? 1 : 0, 8, dt); if (q.t === 1) q.k = clamp(q.k + (want ? (.55 + 1.25 * q.force) * (1 - .45 * q.k) : -1.7) * dt, 0, 1); if (!want && q.k < .05) { q.up = false; q.force = Math.min(1, q.force + dt * .02); }
+  if (!q.up && q.k > .96) { q.up = true; q.n++; q.force -= .055; events.pull(q.n, false); if (q.force <= .02) { events.pull(q.n, true); letDown(); return; } }
+  const w = q.t * q.t * (3 - 2 * q.t), f = behind(q.k), x = b.x - Math.cos(me.h) * f, z = b.z - Math.sin(me.h) * f; me.x = lerp(q.x, x, w); me.z = lerp(q.z, z, w); me.y = lerp(q.y, feetAt(b, q.k), w);
+}
 /** Opens the door of a car and gets in. */
 export function getIn(o: Offer) {
   if (act || me.mode !== 'foot') return; const r = claim(o); if (r.by) return; r.by = 'me'; rest(r, false); const dx = me.x - r.x, dz = me.z - r.z, c = Math.cos(r.h), s = Math.sin(r.h), f = dx * c + dz * s, l = -dx * s + dz * c;
@@ -131,6 +146,7 @@ export const crowd: number[][] = [];
 function bumpCrowd(r: number) { for (const c of crowd) { const dx = me.x - c[0], dz = me.z - c[1], d = Math.hypot(dx, dz), m = r + c[2]; if (d < m && d > .01) { me.x += dx / d * (m - d); me.z += dz / d * (m - d); const into = -(dx / d * Math.cos(me.h) + dz / d * Math.sin(me.h)); const his = c[3] ?? 0, more = me.v - his; if (into > .3 && Math.abs(more) > 1.5) { events.hit(Math.abs(more) * into); shake = Math.min(1, Math.abs(more) * .06); me.v = his + more * (1 - into * .9); } } } }
 export function move(dt: number) {
   if (act) { me.moved = 0; return; } if (me.leaving && me.mode === 'car') { ask.y = 0; ask.brake = true; if (Math.abs(me.v) < .35) { getOut(); return; } }
+  if (me.hang) { hanging(dt); return; }
   const px = me.x, pz = me.z; surfT -= dt; if (surfT < 0) { surfT = .12; me.surface = deckAt(me.x, me.z, me.y + .5) > heightAt(me.x, me.z) + .3 ? 'bridge' : surfaceAt(me.x, me.z); } const soft = me.surface === 'grass' ? 1 : me.surface === 'dirt' ? .4 : 0, soft0 = soft;
   if (me.mode === 'foot') {
     me.h = wrap(me.h + ask.lookX); me.pitch = clamp(me.pitch + ask.lookY, -1.35, 1.35); me.yaw = 0; const l = Math.hypot(ask.x, ask.y), sp = (ask.run ? 5.6 : 1.9) * (ask.y < -.1 ? .7 : 1) * (1 - .08 * soft), k = l > .05 ? Math.min(1, l) * sp / l : 0, c = Math.cos(me.h), s = Math.sin(me.h);
@@ -155,7 +171,7 @@ export function move(dt: number) {
   const d = Math.hypot(me.x - px, me.z - pz); me.moved = d; me.dist += d; me.bump = damp(me.bump, 0, 6, dt);
 }
 function bang(q: { hit: number; nx: number; nz: number }, soft: number) { const into = -(q.nx * Math.cos(me.h) + q.nz * Math.sin(me.h)) * Math.sign(me.v || 1); if (into > .15) { const sp = Math.abs(me.v) * into; if (sp > 1) { events.hit(sp / soft); shake = Math.min(1, sp * .07); } me.v *= Math.max(0, 1 - into * 1.05); if (sp > 4) me.v = -Math.sign(me.v || 1) * sp * .12; } }
-export const jump = () => { if (!act && me.mode === 'foot' && !me.air) { me.vy = 3.4; me.y += .13; me.air = true; } };
+export const jump = () => { if (!act && !me.hang && me.mode === 'foot' && !me.air) { me.vy = 3.4; me.y += .13; me.air = true; } };
 
 let roll = 0, screenN = -1; const tilt = new THREE.Matrix4(), m4 = new THREE.Matrix4(), eu = new THREE.Euler(), aim = new THREE.Vector3();
 /** Leg angles of a rider whose crank is at angle `a`. */
@@ -173,15 +189,15 @@ export function show(dt: number) {
   inside = f === 'car' && fp && !act && glide.t > glide.d * .7; if (f === 'car' && R && !act) { Object.assign(R, { x: me.x, y: me.y, z: me.z, h: me.h, roll, steer: me.steer, lean: me.roll, nose: me.nose, braking: ask.brake || ask.y < 0 && me.v > .5 }); settle(R, dt); }
   if (inside && R) { const v = seatView(R); v.g.visible = true; v.g.matrix.copy(R.m); v.g.matrixWorldNeedsUpdate = true; { const w = me.steer * clamp(6.5 - Math.abs(me.v) * .12, 2.6, 6.5) * .5; v.steer.rotation.set(0, 0, -.42); v.steer.rotateX(w); v.grip.rotation.set(0, 0, -.42); v.grip.rotateX(Math.tanh(w / .95) * .95); } reachFor(v.arms, v.grip); dash.v = me.v; dash.rev = me.rev; dash.gear = me.gear; if (Math.abs(me.v) > .3) dash.dir = Math.sign(me.v); alight(dt); const p = spanOf(R.kind); cabin.inv.copy(R.m).invert(); cabin.mid.set((p.x0 + p.x1) / 2 - .1, p.h / 2, 0); cabin.half.set((p.x1 - p.x0) / 2 - .5, p.h / 2, p.w / 2 - .05); } else { if (seat) seat.g.visible = false; cabin.half.set(0, 0, 0); }
   // the body
-  bodyG.visible = f !== 'car' && !act; if (f !== 'car' && !act) { const sp = Math.hypot(me.v, me.side), P = f === 'bike' ? moto() ? motoPose(me.v) : riderPose(me.gear, me.v) : me.air ? { y: .95, tl: .5, sl: .8, tr: -.1, sr: .4, ul: .5, ur: .5 } as Pose : walkPose(me.step, sp); P.fem = garb.fem; if (f === 'bike' && !moto() && look.bike !== 'town' && look.bike !== 'basket') { P.lean = look.bike === 'road' ? .62 : .46; P.ul = P.ur = look.bike === 'road' ? 1.2 : 1.12; P.fl = P.fr = .12; P.out = look.bike === 'mtb' ? .2 : .06; } const face = f === 'foot' && sp > .5 && !fp ? me.h + Math.atan2(me.side, me.v) * (me.v < -.2 ? 0 : 1) : me.h; if (f === 'bike') { m4.copy(bike.matrixWorld.compose(bike.position, bike.quaternion, bike.scale)); if (moto()) m4.multiply(tilt.makeTranslation(.12, 0, 0)); } else m4.makeRotationY(-face).setPosition(me.x, me.y, me.z); const n: Record<string, number> = {}; pose(P, m4, (k, m) => { const o = body[k]?.[n[k] = (n[k] ?? -1) + 1]; if (o) { o.matrix.copy(m); o.matrixWorldNeedsUpdate = true; o.material = fp ? ghost : built; } }); }
+  bodyG.visible = f !== 'car' && !act; if (f !== 'car' && !act) { const sp = Math.hypot(me.v, me.side), P = f === 'bike' ? moto() ? motoPose(me.v) : riderPose(me.gear, me.v) : me.hang ? hangPose(me.hang.k, me.hang.pull) : me.air ? { y: .95, tl: .5, sl: .8, tr: -.1, sr: .4, ul: .5, ur: .5 } as Pose : walkPose(me.step, sp); P.fem = garb.fem; if (f === 'bike' && !moto() && look.bike !== 'town' && look.bike !== 'basket') { P.lean = look.bike === 'road' ? .62 : .46; P.ul = P.ur = look.bike === 'road' ? 1.2 : 1.12; P.fl = P.fr = .12; P.out = look.bike === 'mtb' ? .2 : .06; } const face = f === 'foot' && sp > .5 && !fp ? me.h + Math.atan2(me.side, me.v) * (me.v < -.2 ? 0 : 1) : me.h; if (f === 'bike') { m4.copy(bike.matrixWorld.compose(bike.position, bike.quaternion, bike.scale)); if (moto()) m4.multiply(tilt.makeTranslation(.12, 0, 0)); } else m4.makeRotationY(-face).setPosition(me.x, me.y, me.z); const n: Record<string, number> = {}; pose(P, m4, (k, m) => { const o = body[k]?.[n[k] = (n[k] ?? -1) + 1]; if (o) { o.matrix.copy(m); o.matrixWorldNeedsUpdate = true; o.material = fp && !(me.hang && (k === 'upper' || k === 'fore')) ? ghost : built; } }); }
   // the eye
   const sp = Math.abs(me.v); if (act) outside(c); else if (fp) {
     camD = 0;
-    if (f === 'foot') { const run = sp > 3 ? 1.6 : 1, b = Math.min(1, Math.hypot(me.v, me.side) / 1.4) * run; c.position.set(me.x, me.y + 1.67 + Math.abs(Math.sin(me.step * Math.PI)) * .028 * b + jolt, me.z); c.rotation.set(me.pitch, -me.h - Math.PI / 2 + Math.sin(me.step * Math.PI) * .002 * b, Math.sin(me.step * Math.PI) * .0025 * b, 'YXZ'); lens(66 + (sp > 3 ? 4 : 0)); }
+    if (f === 'foot') { const run = sp > 3 ? 1.6 : 1, b = Math.min(1, Math.hypot(me.v, me.side) / 1.4) * run; c.position.set(me.x, me.y + 1.67 + Math.abs(Math.sin(me.step * Math.PI)) * .028 * b + jolt, me.z); c.rotation.set(me.pitch, -me.h - me.yaw - Math.PI / 2 + Math.sin(me.step * Math.PI) * .002 * b, Math.sin(me.step * Math.PI) * .0025 * b, 'YXZ'); lens(66 + (sp > 3 ? 4 : 0)); }
     else if (f === 'bike') { bike.updateMatrixWorld(); const rough = me.surface === 'asphalt' ? .002 : .006; c.position.set(moto() ? .34 : .06, (moto() ? 1.5 : 1.47) + Math.sin(bob * 9) * rough * Math.min(1, sp / 3) + jolt, 0).applyMatrix4(bike.matrixWorld); eu.set(-.17 + me.pitch + Math.sin(bob * 7.3) * rough * .5, -me.h - Math.PI / 2 - me.yaw - me.steer * .25, -me.lean * .55 + Math.sin(me.gear) * .004 * +(ask.y > 0 && !moto()), 'YXZ'); c.rotation.copy(eu); lens(70 + Math.min(14, sp * .5)); }
     else if (R) { const [ex, ey, ez] = seatOf(R.kind); c.position.set(ex - .02, ey + .995 + (shapeOf(R.kind).eye ?? 0) + jolt, ez + .01).applyMatrix4(R.m); eu.set(-.045 + me.pitch + (R.tn + me.nose) * .8, -me.h - Math.PI / 2 - me.yaw - me.steer * .3, -me.roll - R.tr * .8, 'YXZ'); c.rotation.copy(eu); lens(64 + Math.min(13, sp * .22), .12); }
   } else {
-    const sz = f === 'car' && R ? spanOf(R.kind) : null, D = f === 'foot' ? 3.1 : f === 'bike' ? 4.3 : 4.1 + sz!.x1 - sz!.x0 * (sz!.x1 > 3 ? .5 : 0), up = f === 'foot' ? 1.75 : f === 'bike' ? 1.7 : sz!.h + .64; prevYaw += wrap(me.h - prevYaw) * (1 - Math.exp(-(f === 'foot' ? 30 : 5) * dt)); const a = prevYaw + me.yaw, pit = clamp(me.pitch - .1, -1.2, .5), cp = Math.cos(pit), dx = -Math.cos(a) * cp, dz = -Math.sin(a) * cp, dy = -Math.sin(pit); let d = D; for (let t = .6; t <= D; t += .35) { const p = { x: me.x + dx * t, z: me.z + dz * t }; if (collide(p, .2, me.y + up + dy * t, false).hit || insideOf(p.x, p.z) >= 0 && W.blds[insideOf(p.x, p.z)].h + W.blds[insideOf(p.x, p.z)].y > me.y + up) { d = Math.max(.7, t - .4); break; } }
+    const sz = f === 'car' && R ? spanOf(R.kind) : null, D = f === 'foot' ? 3.1 : f === 'bike' ? 4.3 : 4.1 + sz!.x1 - sz!.x0 * (sz!.x1 > 3 ? .5 : 0), up = f === 'foot' ? 1.75 : f === 'bike' ? 1.7 : sz!.h + .64; prevYaw += wrap(me.h - prevYaw) * (1 - Math.exp(-(f === 'foot' ? 30 : 5) * dt)); const a = prevYaw + me.yaw, pit = clamp(me.pitch - .1, -1.2, .5), cp = Math.cos(pit), dx = -Math.cos(a) * cp, dz = -Math.sin(a) * cp, dy = -Math.sin(pit); let d = D; const was = posts.stop; if (me.hang) posts.stop = false; for (let t = .6; t <= D; t += .35) { const p = { x: me.x + dx * t, z: me.z + dz * t }; if (collide(p, .2, me.y + up + dy * t, false).hit || insideOf(p.x, p.z) >= 0 && W.blds[insideOf(p.x, p.z)].h + W.blds[insideOf(p.x, p.z)].y > me.y + up) { d = Math.max(.7, t - .4); break; } } posts.stop = was;
     camD = camD ? (d < camD ? d : damp(camD, d, 4, dt)) : d; const x = me.x + dx * camD, z = me.z + dz * camD; c.position.set(x, Math.max(groundAt(x, z, me.y + 1) + .35, me.y + up + dy * camD + jolt), z); aim.set(me.x + Math.cos(a) * 1.5, me.y + up - .25 - dy * 1.5, me.z + Math.sin(a) * 1.5); c.up.set(0, 1, 0); c.lookAt(aim); lens(60 + Math.min(14, sp * .25));
   }
   if (glide.t < glide.d) { const k = glide.t / glide.d, w = k * k * (3 - 2 * k); c.position.lerpVectors(glide.p, c.position, w); c.quaternion.slerpQuaternions(glide.q, c.quaternion, w); lens(lerp(glide.f, c.fov, w), .12); }

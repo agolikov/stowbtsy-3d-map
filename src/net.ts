@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ctx, damp, hex, wrap } from './core';
 import { W, groundAt, insideOf } from './world';
 import { BikeStyle, geoOf } from './models';
+import { LIFT, barNear, feetAt, hangPose } from './pullups';
 import { Mode, act, crowd, me, motoPose, riderPose, switchTo, walkPose } from './player';
 import { ACT, Act, Ride, beginAct, drop, flow, newRide, playAct, rest, rides, settle, standAt, unpark } from './rides';
 import { Garb, bikeTint, drawBike, drawPerson, garbOf } from './folk';
@@ -109,7 +110,7 @@ export function wave(p: Peer) { if (!net.on || p.sent < 0 || Date.now() - p.sent
 
 // ── what the others need to know of me
 const MODES: Mode[] = ['foot', 'bike', 'car'], r2 = (v: number) => Math.round(v * 100) / 100, r3 = (v: number) => Math.round(v * 1000) / 1000;
-function state() { const sp = Math.hypot(me.v, me.side), turned = me.mode === 'foot' && sp > .5 && me.v > -.2; return [MODES.indexOf(me.mode), r2(me.x), r2(me.y), r2(me.z), r3(wrap(turned ? me.h + Math.atan2(me.side, me.v) : me.h)), r2(me.mode === 'foot' ? sp * (me.v < -.2 ? -1 : 1) : me.v), me.mode === 'foot' ? 0 : r2(me.steer)]; }
+function state() { const sp = Math.hypot(me.v, me.side), turned = me.mode === 'foot' && sp > .5 && me.v > -.2; return [MODES.indexOf(me.mode), r2(me.x), r2(me.y), r2(me.z), r3(wrap(turned ? me.h + Math.atan2(me.side, me.v) : me.h)), r2(me.mode === 'foot' ? sp * (me.v < -.2 ? -1 : 1) : me.v), me.mode === 'foot' ? me.hang ? 1 : 0 : r2(me.steer)]; } // on foot the steering says that somebody hangs from a bar
 const rideOut = (r: Ride, by: boolean) => send({ t: 'ride', id: wire(r.id), kind: r.kind, tint: r.tint.map(r2), x: r2(r.x), y: r2(r.y), z: r2(r.z), h: r3(wrap(r.h)), by });
 /** Looks eight times a second and sends what is worth it, see pack.ts; at once when a car is entered or left, for the server checks who stands beside it. */
 setInterval(() => {
@@ -139,7 +140,7 @@ export function drawPeers(dt: number): Set<string> {
   } return busy;
 }
 function body(p: Peer, dt: number) {
-  if (p.mode === 0) { const v = Math.abs(p.v); p.step += v * dt / (v > 3.2 ? 1.15 : .74); m4.makeRotationY(-p.h).setPosition(p.x, p.y, p.z); drawPerson(p.y > groundAt(p.x, p.z, p.y + .6) + .22 ? { y: .95, tl: .5, sl: .8, tr: -.1, sr: .4, ul: .5, ur: .5 } as ReturnType<typeof walkPose> : walkPose(p.step, v), m4, p.garb); return; }
+  if (p.mode === 0) { const v = Math.abs(p.v); p.step += v * dt / (v > 3.2 ? 1.15 : .74); m4.makeRotationY(-p.h).setPosition(p.x, p.y, p.z); const bar = p.steer > .5 ? barNear(p.x, p.z) : null; if (bar) { drawPerson(hangPose(Math.max(0, Math.min(1, (p.y - feetAt(bar, 0)) / LIFT)), .5), m4, p.garb); return; } drawPerson(p.y > groundAt(p.x, p.z, p.y + .6) + .22 ? { y: .95, tl: .5, sl: .8, tr: -.1, sr: .4, ul: .5, ur: .5 } as ReturnType<typeof walkPose> : walkPose(p.step, v), m4, p.garb); return; }
   if (p.v > .3) p.gear += dt * Math.min(8.2, Math.max(2.4, p.v * 1.15)); const st = p.look.bike as BikeStyle, G = geoOf(st), moto = st === 'moto', w = p.v / G.wb * Math.tan(p.steer); p.lean = damp(p.lean, Math.atan(p.v * w / 9.81), 7, dt); const g = groundAt(p.x + Math.cos(p.h) * G.wb, p.z + Math.sin(p.h) * G.wb, p.y + .6) - p.y;
   m4.compose(v4.set(p.x, p.y, p.z), q4.setFromEuler(e4.set(p.lean, -p.h, Math.atan2(Math.max(-.5, Math.min(.5, g)), G.wb), 'YZX')), one); drawBike(m4, st, bikeTint(p.look), p.roll, p.steer * 1.25); if (moto) { drawPerson(motoPose(p.v), m4.multiply(mt4), p.garb); return; } const P = riderPose(p.gear, p.v); if (st !== 'town' && st !== 'basket') { P.lean = st === 'road' ? .62 : .46; P.ul = P.ur = st === 'road' ? 1.2 : 1.12; P.fl = P.fr = .12; P.out = st === 'mtb' ? .2 : .06; } drawPerson(P, m4, p.garb);
 }

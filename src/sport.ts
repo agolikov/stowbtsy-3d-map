@@ -5,6 +5,7 @@ import { Fr, Hole, P2, WHITE, Win, beam, dirOf, facet, frame, glazing, globe, qu
 import { cover, stripe } from './ground';
 import { lampHeads } from './sky';
 import { pitch, pitches } from './pitch';
+import { pullupBars } from './pullups';
 import { hang, words } from './letters';
 
 /** The sports centre: a big glazed hall, the blue and white block beside it, and the town's stadium. */
@@ -73,7 +74,7 @@ const PITCH: P2[] = [[-478, 374], [-428, 416], [-360, 335], [-410, 293]];
 export function stadium(B: Builder) {
   const n = TRACK.length, off = (d: number) => { const o = outset(TRACK, d), s = outset(TRACK, 1), A = (p: P2[]) => Math.abs(p.reduce((q, a, i) => { const c = p[(i + 1) % n]; return q + a[0] * c[1] - c[0] * a[1]; }, 0)); return A(s) > A(TRACK) ? o : outset(TRACK, -d); }, out = off(2.4), inn = off(-2.4);
   cover('track', ...TRACK.map((_, i): P2[] => { const j = (i + 1) % n; return [out[i], out[j], inn[j], inn[i]]; })); for (const d of [-2.3, 0, 2.3]) { const o = off(d); cover('trackline', ...o.map((a, i) => stripe(a, o[(i + 1) % n], .16))); }
-  pitch(B, (PITCH[0][0] + PITCH[2][0]) / 2, (PITCH[0][1] + PITCH[2][1]) / 2, Math.atan2(PITCH[2][1] - PITCH[1][1], PITCH[2][0] - PITCH[1][0]), 50, 30.5, [[1.5, 1], [30, -6], [-34, 9]]); pitches(B);
+  pitch(B, (PITCH[0][0] + PITCH[2][0]) / 2, (PITCH[0][1] + PITCH[2][1]) / 2, Math.atan2(PITCH[2][1] - PITCH[1][1], PITCH[2][0] - PITCH[1][0]), 50, 30.5, [[1.5, 1], [30, -6], [-34, 9]]); pitches(B); pullupBars(B);
   stand(B); rail(B, off(3.6)); gate(B); cover('pave', stripe([-987, 912.3], [-991.6, 920.8], 2.2)); // the way in to the fenced pitch from Mickiewicza Street
 }
 function stand(B: Builder) {

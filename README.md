@@ -39,7 +39,7 @@ Google and Yandex do not allow their maps to be extracted, so nothing here comes
 
 Six tours lead from sight to sight, two each on foot, by bicycle or motorcycle, and by car: press L. Your progress stays in your own browser and can be reset there.
 
-The car radio plays stations of Minsk from their own servers (`src/stations.ts`), and shows the song where the station tells it; it was not confirmed which of them the town receives over the air.
+The car radio plays stations of Minsk from their own servers (`src/stations.ts`), and shows the song where the station tells it, with a link to a search for its lyrics; it was not confirmed which of them the town receives over the air.
 
 Real: positions and outlines of streets, buildings, rails and water, street names, the lie of the land, most trees outside closed woods, the places on the map.
 Landmarks, schools, public buildings and the main street are modelled one by one from photographs. School No. 4 and its stadium are not on OpenStreetMap yet, so their spot in the grounds is a guess, and so is the exact place of some street furniture. Storeys of the flats are counted in photographs or judged by their shadows.
@@ -59,6 +59,7 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 - **Alone**: any season, hour and weather, or the real ones (key T). This is also what happens when no server answers, so `dist/` can be put on any static host.
 - **Together**: names over heads, messages heard within 40 m (Enter), cars anyone can take, one real weather for all. The cover says how many are in town.
 
+- **Pull-ups**: three bars beside the pitch of School No. 2. E to hang, W or Space to pull up; the arms tire, and the best number stays in the browser. The others in town see it.
 - **Races** (key K): three circuits, 2.3 km × 3, 5.5 km × 2 and 10.4 km, and two sprints, 4.5 and 6.2 km, along the real streets. Alone, against one, two or three rivals of the town, or with up to three friends in the same car: one calls, the others press Join (Y). A race runs apart from the town: those riding around neither see nor hear it. Unseen walls keep the car on the track; they can be switched off. Best times stay in the browser.
 - **Steering wheel**: plug it in, press any button on it so that the browser sees it, and set it up in the menu. It was tried only with an imitated wheel so far.
 
