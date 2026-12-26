@@ -12,3 +12,5 @@ Models are made here from photos as reference; nobody else's 3D models or pictur
 **Balls together.** The balls on the pitches are each visitor's own; in the shared town others do not see them move.
 
 **Radio.** The stations are those of Minsk, played from their own streams. Which of them the town hears over the air, and on which frequencies, was not confirmed anywhere; a station whose frequency was not found is shown without one (`src/radio.ts`).
+
+**The New Year tree.** Where the town puts up its main tree was not found in any source; here it stands on the square before the Neman restaurant (`src/elka.ts`).

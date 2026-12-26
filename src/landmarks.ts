@@ -1,5 +1,6 @@
 import { SPECIAL } from './special';
 import { centre } from './centre';
+import { nemanSquare } from './elka';
 import { rides, streets } from './streets';
 import { Builder, L, V3, hex } from './core';
 import { Bld, W, heightAt } from './world';
@@ -64,7 +65,7 @@ function manor(B: Builder, b: Bld, p: [number, number][], f: Fr, hl: number, hw:
 
 /** The monuments and small sights, each on its own spot on the map. */
 export function monuments(B: Builder) {
-  stadium(B); centre(B); streets(B); rides(B);
+  stadium(B); centre(B); nemanSquare(B); streets(B); rides(B);
   const gran = hex(0x8c7468), dark = hex(0x37322f), bronze = hex(0x5d4a35), at = (x: number, z: number) => heightAt(x, z);
   const toward = (x: number, z: number) => { let bd = 1e9, h = 0; for (const w of W.ways) { if (w[0] > 4) continue; for (const n of w[4]) { const nx = W.nodes[2 * n] / 100, nz = W.nodes[2 * n + 1] / 100, d = Math.hypot(nx - x, nz - z); if (d < bd) { bd = d; h = Math.atan2(nz - z, nx - x); } } } return h; };
   for (const q of W.pois) {

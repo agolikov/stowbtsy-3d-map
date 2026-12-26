@@ -37,6 +37,8 @@ Add `?low` to the address for the lightest picture.
 
 Google and Yandex do not allow their maps to be extracted, so nothing here comes from them.
 
+Six tours lead from sight to sight, two each on foot, by bicycle or motorcycle, and by car: press L. Your progress stays in your own browser and can be reset there.
+
 The car radio plays stations of Minsk from their own servers (`src/radio.ts`); it was not confirmed which of them the town receives over the air.
 
 Real: positions and outlines of streets, buildings, rails and water, street names, the lie of the land, most trees outside closed woods, the places on the map.
