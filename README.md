@@ -66,7 +66,7 @@ and Cloudflare Turnstile when both of its keys are set. A visitor silent for two
 
 | Variable | Meaning |
 | --- | --- |
-| `CAP` | how many may be in town at once, 100 |
+| `CAP` | how many may be in town at once, 250 |
 | `ORIGINS` | other page addresses allowed to connect, with commas, as `https://example.org` |
 | `TURNSTILE_SITEKEY`, `TURNSTILE_SECRET` | keys of Cloudflare Turnstile; without both the check is off |
 | `PORT`, `TRUST_PROXY` | Node only. `TRUST_PROXY=0` when no proxy stands in front |
@@ -87,9 +87,12 @@ The free plan has a daily limit on requests and on the time the shared town is o
 
 ## How many people it carries
 
-Measured on 2026-12-26 on a Mac, everybody walking at once: 60 people take 3 % of one core, 250 take 9 %, and a message arrives within 8 ms. A page with 98 others within 40 m keeps 60 frames a second.
-On Cloudflare one Durable Object takes about 1,000 messages a second. A person sends 8 a second near others and fewer than one when nobody is within 450 m, so about 120 may walk in one crowd. `CAP` is 100.
-The free plan counts 20 messages as one request and gives 100,000 requests a day: about 70 hours of walking in company, added up over everybody, and several times more when people are apart.
+A page looks at its own visitor eight times a second but sends only the corners of the way (`src/pack.ts`); between them the others draw a straight line. The server passes movements on to those within 500 m and tells the rest of the town one position every two seconds, for the map.
+
+Measured on 2026-12-26 on a Mac with `node tools/crowd.ts 150`, a made-up crowd of 150, half of them on one square and six in ten moving: 0.7 messages a second from each (4.9 before), 4 kB a second to each (28 before), about 1 % of one core. A page with 77 others within 330 m keeps 60 frames a second.
+On Cloudflare one Durable Object takes about 1,000 messages a second, far more than `CAP` lets in.
+
+The free plan counts 20 messages as one request and gives 100,000 requests a day. With 0.7 to 1.5 messages a second from each, that is between 370 and 790 hours of walking in company a day, added up over everybody: 100 people at once for about four to eight hours. Then the shared town closes until midnight UTC. The paid plan gives a million requests a month and sells the next million for $0.15.
 
 ## Statistics
 

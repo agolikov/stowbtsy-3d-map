@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 import { Room, sameSite } from './room.ts';
 
 const env = process.env, PORT = +(env.PORT ?? 3000), DIST = env.DIST ?? join(import.meta.dirname, '..', 'dist'), TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
-const room = new Room({ cap: +(env.CAP ?? 100), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET, log: s => console.log(s) });
+const room = new Room({ cap: +(env.CAP ?? 250), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET, log: s => console.log(s) });
 // what may be served is listed once, at the start: nothing outside the list can be asked for
 interface File { path: string; type: string; size: number; tag: string; gz: number } const files = new Map<string, File>(); { const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (!p.endsWith('.gz')) { const s = statSync(p); let gz = 0; try { gz = statSync(p + '.gz').size; } catch { /* sent as it is */ } files.set('/' + relative(DIST, p).split(sep).join('/'), { path: p, type: TYPES[extname(p)] ?? 'application/octet-stream', size: s.size, tag: `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`, gz }); } } }; walk(DIST); }
 /** The visitor's own address: the last one the proxy in front of us wrote, for earlier ones can be made up. */

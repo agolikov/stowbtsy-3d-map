@@ -50,6 +50,8 @@ function openGates() {
     gates.push({ x: (a[0] + b[0]) / 200, z: (a[1] + b[1]) / 200, ux: (b[0] - a[0]) / l, uz: (b[1] - a[1]) / l, w: l / 200 }); W.fence.splice(at, 1, [s, c, [...part(d => d < m - w), ...a]], [s, c, [...b, ...part(d => d > m + w)]]);
   }
 }
+/** Where the pillars with the name stand at the town limits, on the road from Minsk; OpenStreetMap has them as well. */
+export const GATE = { x: 412.5, z: -1919.8 };
 export const FOOTBRIDGE = 530869952, heights = () => H;
 export function heightAt(x: number, z: number) {
   const n = W.n, fx = clamp((x + W.half) / W.cell, 0, n - 1.001), fz = clamp((z + W.half) / W.cell, 0, n - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * n + i;
@@ -92,7 +94,7 @@ const FELLED = [[-1058.3, 1018.3], [-1068.6, 1037.3]];
 /** School No. 4 is not on the map yet, only its grounds are. Its size follows photographs; its place inside the grounds is a guess. u to the west along the front, v to the north. */
 export const SCHOOL4 = { id: 4, x: -115.8, z: -817.2, a: 3.0600, plan: [[-53, 0], [-14, 0], [-14, -2.6], [14, -2.6], [14, 0], [53, 0], [53, -20], [9, -20], [9, -40], [36, -40], [36, -56], [-36, -56], [-36, -40], [-9, -40], [-9, -20], [-53, -20]] };
 /** Where no tree may stand: the pitch, the track and the stand of the stadium, and that school. */
-const CLEAR: number[][][] = [...FIELDS, [[-422, 416], [-359, 342], [-354, 330], [-352, 318], [-355, 306], [-362, 295], [-371, 287], [-383, 283], [-395, 283], [-407, 287], [-417, 294], [-440, 308], [-474, 348], [-478, 366], [-484, 377], [-486, 389], [-484, 402], [-478, 413], [-468, 421], [-457, 426], [-444, 427], [-432, 423]]];
+const CLEAR: number[][][] = [...FIELDS, [[446, -1938], [424, -1959], [400, -1934], [384, -1906], [400, -1888]], [[-749, -537], [-766, -551], [-800, -541], [-798, -512], [-758, -513]], [[-422, 416], [-359, 342], [-354, 330], [-352, 318], [-355, 306], [-362, 295], [-371, 287], [-383, 283], [-395, 283], [-407, 287], [-417, 294], [-440, 308], [-474, 348], [-478, 366], [-484, 377], [-486, 389], [-484, 402], [-478, 413], [-468, 421], [-457, 426], [-444, 427], [-432, 423]]];
 const within = (p: number[][], x: number, z: number) => { let s = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) s = !s; return s; };
 export const addWall = (ax: number, az: number, bx: number, bz: number, top: number, base = -1e9) => span(walls, Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.max(ax, bx) + 1, Math.max(az, bz) + 1, [ax, az, bx, bz, top, base]);
 export const addTrunk = (x: number, z: number, r: number) => { const t = [x, z, r]; span(trunks, x - r, z - r, x + r, z + r, t); return t; };

@@ -10,5 +10,5 @@
   "assets": { "directory": "./dist/", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws", "/healthz"] },
   "durable_objects": { "bindings": [{ "name": "TOWN", "class_name": "Town" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Town"] }],
-  "vars": { "TURNSTILE_SITEKEY": "", "CAP": "100" }
+  "vars": { "TURNSTILE_SITEKEY": "", "CAP": "250" }
 }

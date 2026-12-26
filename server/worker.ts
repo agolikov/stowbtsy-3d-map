@@ -13,7 +13,7 @@ export default { fetch(q: Request, env: Env): Promise<Response> | Response {
   if (u.pathname === '/ws' && !sameSite(q.headers.get('Origin'), u.host, env.ORIGINS)) return new Response('no\n', { status: 403 }); q = new Request(q); q.headers.set('X-Land', (q as Request & { cf?: { country?: string } }).cf?.country ?? land(q)); return env.TOWN.get(env.TOWN.idFromName('stowbtsy')).fetch(q);
 } };
 export class Town {
-  private room: Room; constructor(_: unknown, env: Env) { this.room = new Room({ cap: +(env.CAP ?? 100), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET }); }
+  private room: Room; constructor(_: unknown, env: Env) { this.room = new Room({ cap: +(env.CAP ?? 250), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET }); }
   async fetch(q: Request): Promise<Response> {
     if (new URL(q.url).pathname === '/api/online') return Response.json({ online: this.room.online, cap: this.room.cap }, { headers: { 'Cache-Control': 'no-store' } }); if (q.headers.get('Upgrade') !== 'websocket') return new Response('no\n', { status: 426 });
     const pair = new WebSocketPair(), w = pair[1]; w.accept(); const p = this.room.open({ send: t => w.send(t), close: (c, y) => w.close(c, y) }, q.headers.get('CF-Connecting-IP') ?? '', q.headers.get('X-Land') ?? ''); if (p) { w.addEventListener('message', e => { void this.room.message(p, e.data); }); w.addEventListener('close', () => this.room.close(p)); w.addEventListener('error', () => this.room.close(p)); }

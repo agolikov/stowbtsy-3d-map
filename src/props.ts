@@ -1,7 +1,7 @@
 import { lampHeads, onSeason } from './sky';
 import * as THREE from 'three';
 import { Builder, L, NOISE, TINT, U, V3, built, clamp, ctx, hash2, hex, lerp, material, rng } from './core';
-import { FOOTBRIDGE, F, gates, W, addTrunk, addWall, arr, bcen, beside, onRoad, crossingsOf, heightAt, nearestWay, node, onPaved } from './world';
+import { GATE, FOOTBRIDGE, F, gates, W, addTrunk, addWall, arr, bcen, beside, onRoad, crossingsOf, heightAt, nearestWay, node, onPaved } from './world';
 import { CellOut, addKind, cellOf, onCell } from './cells';
 import { monuments } from './landmarks';
 import { SPECIAL } from './special';
@@ -106,7 +106,7 @@ function street() {
 /** Name boards over the doors, all drawn on one sheet. */
 function signs() {
   const list = W.signs.filter(s => ![48187667, 48184680, 48184650, 48187585].includes(W.blds[s[0]].id) && !SPECIAL[W.blds[s[0]].id]).slice(0, 380), CW = 512, CH = 64, cols = 4, rows = Math.ceil((list.length + 4) / cols), c = document.createElement('canvas'); c.width = CW * cols; c.height = CH * rows; const g = c.getContext('2d')!, BG = ['#2f7a4a', '#b5322a', '#25599c', '#f3efe4', '#d98a24', '#5a3a78', '#1f6f78', '#8a2a3a']; const v: number[] = [], u: number[] = [], n: number[] = [], ix: number[] = [], extra: [string, V3, number, number, number][] = [];
-  for (const q of W.pois) if (q.k === 'tourism=information') for (const s of [0, Math.PI]) extra.push(['СТОЎБЦЫ', [q.x + Math.sin(-.3 + s + Math.PI / 2) * .0, heightAt(q.x, q.z) + 2.6, q.z], s, 2.6, -2]);
+  for (const q of W.pois) if (q.k === 'tourism=information' && Math.hypot(q.x - GATE.x, q.z - GATE.z) > 20) for (const s of [0, Math.PI]) extra.push(['СТОЎБЦЫ', [q.x + Math.sin(-.3 + s + Math.PI / 2) * .0, heightAt(q.x, q.z) + 2.6, q.z], s, 2.6, -2]);
   const quad = (i: number, p: V3, yaw: number, w: number, h: number) => { const k = v.length / 3, cx = Math.cos(yaw), sx = Math.sin(yaw), U0 = (i % cols) / cols, V0 = 1 - (Math.floor(i / cols) + 1) / rows; for (const [a, b] of [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]) { v.push(p[0] + cx * a * w, p[1] + b * h, p[2] - sx * a * w); n.push(sx, 0, cx); u.push(U0 + (a + .5) / cols, V0 + b / rows); } ix.push(k, k + 1, k + 2, k, k + 2, k + 3); };
   const paint = (i: number, text: string, bg: string, fg: string) => { const x = i % cols * CW, y = Math.floor(i / cols) * CH; g.fillStyle = bg; g.fillRect(x, y, CW, CH); g.fillStyle = fg; let s = 44; g.font = `700 ${s}px "Onest Variable", sans-serif`; const w = g.measureText(text).width; if (w > CW - 36) { s = Math.max(18, s * (CW - 36) / w); g.font = `700 ${s}px "Onest Variable", sans-serif`; } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + CW / 2, y + CH / 2 + 2, CW - 24); };
   list.forEach(([bi, ei, text, t = .5], i) => { const b = W.blds[bi], p = outline(b), a = p[ei % p.length], q = p[(ei + 1) % p.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]), nx = (q[1] - a[1]) / len, nz = -(q[0] - a[0]) / len, w = Math.min(4.2, len * .8, 1.6 + text.length * .2), h = w / 8, tt = clamp(t, w / 2 / len + .03, 1 - w / 2 / len - .03), k = Math.floor(hash2(bi, i) * BG.length), light = BG[k] === '#f3efe4'; paint(i, text, BG[k], light ? '#7a2a22' : '#fff'); quad(i, [lerp(a[0], q[0], tt) + nx * .16, b.y1 + (b.t === 0 ? 2.5 : 2.72), lerp(a[1], q[1], tt) + nz * .16], Math.atan2(nx, nz), w, Math.max(.34, h)); });

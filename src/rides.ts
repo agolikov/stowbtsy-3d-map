@@ -11,7 +11,7 @@ import { headlights } from './sky';
 export interface Ride { id: string; kind: string; tint: V3; x: number; y: number; z: number; h: number; m: THREE.Matrix4; roll: number; steer: number; tr: number; tn: number; lean: number; nose: number; by: string | null; braking: boolean }
 export const rides = new Map<string, Ride>();
 /** What the traffic offers: its slow cars, and what happens to the driver of one that is taken. */
-export const flow = { near: (_x: number, _z: number, _r: number): Offer[] => [], take: (_id: number) => {} };
+export const flow = { near: (_x: number, _z: number, _r: number): Offer[] => [], take: (_id: number) => {}, /** other players nearby */ company: 0 };
 export interface Offer { id: string; kind: string; tint: V3; x: number; y: number; z: number; h: number; flow?: number }
 export const newRide = (o: Offer): Ride => ({ id: o.id, kind: o.kind, tint: o.tint, x: o.x, y: o.y, z: o.z, h: o.h, m: new THREE.Matrix4(), roll: 0, steer: 0, tr: 0, tn: 0, lean: 0, nose: 0, by: null, braking: false });
 const e = new THREE.Euler(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);

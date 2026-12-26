@@ -1,9 +1,10 @@
 import { SPECIAL } from './special';
 import { centre } from './centre';
 import { nemanSquare } from './elka';
+import { townSigns } from './signs';
 import { rides, streets } from './streets';
 import { Builder, L, V3, hex } from './core';
-import { Bld, W, heightAt } from './world';
+import { Bld, GATE, W, heightAt } from './world';
 import { band, cap, outline, outset, roof } from './buildings';
 import { Fr, GOLD, Hole, S2, WHITE, boxOf, frame, rect } from './shapes';
 import { station } from './station';
@@ -65,7 +66,7 @@ function manor(B: Builder, b: Bld, p: [number, number][], f: Fr, hl: number, hw:
 
 /** The monuments and small sights, each on its own spot on the map. */
 export function monuments(B: Builder) {
-  stadium(B); centre(B); nemanSquare(B); streets(B); rides(B);
+  stadium(B); centre(B); nemanSquare(B); townSigns(B); streets(B); rides(B);
   const gran = hex(0x8c7468), dark = hex(0x37322f), bronze = hex(0x5d4a35), at = (x: number, z: number) => heightAt(x, z);
   const toward = (x: number, z: number) => { let bd = 1e9, h = 0; for (const w of W.ways) { if (w[0] > 4) continue; for (const n of w[4]) { const nx = W.nodes[2 * n] / 100, nz = W.nodes[2 * n + 1] / 100, d = Math.hypot(nx - x, nz - z); if (d < bd) { bd = d; h = Math.atan2(nz - z, nx - x); } } } return h; };
   for (const q of W.pois) {
@@ -81,7 +82,7 @@ export function monuments(B: Builder) {
     else if (n === 'Пахаванне габрэяў') { const a = h(); B.lathe(x, y - .4, z, [[7, 0], [5, .9], [2, 1.5], [.001, 1.7]], 20, L.plain, hex(0x55663a)); const c = Math.cos(a), s = Math.sin(a); B.box(x + c * 6, y, z + s * 6, .5, 2.6, 1.2, L.panel, gran, -a); statue(B, x + c * 6 - s * 1.6, y, z + s * 6 + c * 1.6, a, 1.3, { coat: true, shawl: true, lean: .2, head: -.4, ul: .4, fl: 1.4, ur: .4, fr: 1.4 }, L.panel, gran); }
     else if (n.startsWith('Польскім')) { B.box(x, y - .1, z, 1.4, .5, 1.4, L.panel, [.6, .58, .54]); B.box(x, y + .4, z, .7, 2.2, .7, L.brick, hex(0xc98f74)); B.box(x, y + 2.6, z, .1, 1, .1, L.metal, dark); B.box(x, y + 3.15, z, .1, .1, .6, L.metal, dark, 0, true); }
     else if (['Віцязь', 'Цмок', 'Рыба'].includes(n)) { const a = h(), wood = hex(0xa9814f); B.lathe(x, y - .1, z, [[.4, 0], [.38, .6]], 12, L.bark2, wood); if (n === 'Віцязь') statue(B, x, y + .5, z, a, 1.15, { coat: true, ur: .5, fr: 1.2 }, L.planks, wood); else { const c = Math.cos(a), s = Math.sin(a), big = n === 'Цмок'; for (let i = 0; i < 12; i++) { const t = i / 11, r = (big ? .3 : .42) * Math.sin(Math.PI * Math.min(1, t * .9 + .12)), u = (t - .5) * (big ? 2.6 : 1.7), e = .9 + (big ? Math.sin(t * 7) * .35 + t * .7 : 0); B.lathe(x + c * u, y + e - r, z + s * u, [[.001, 0], [r * .8, r * .3], [r, r], [r * .8, r * 1.7], [.001, r * 2]], 9, L.planks, wood); } } }
-    else if (q.k === 'tourism=information') { B.box(x, y, z, 1, 5.5, 1, L.plaster, hex(0x2f5fa5), .3); B.box(x, y + 5.5, z, 1.2, .3, 1.2, L.plaster, WHITE, .3); }
+    else if (q.k === 'tourism=information') { if (Math.hypot(x - GATE.x, z - GATE.z) < 20) continue; B.box(x, y, z, 1, 5.5, 1, L.plaster, hex(0x2f5fa5), .3); B.box(x, y + 5.5, z, 1.2, .3, 1.2, L.plaster, WHITE, .3); }
     else if (q.k === 'man_made=water_tower') { B.lathe(x, y - .3, z, [[2.4, 0], [2.4, 13]], 4, L.white, WHITE, .78); B.box(x, y + 12.7, z, 4.6, 4, 4.6, L.plaster, hex(0x9a9d9f), 0, true); B.lathe(x, y + 16.7, z, [[3.7, 0], [.001, 1.6]], 4, L.wave, hex(0x8d9092), .785); }
     else if (q.k.startsWith('man_made=') && /tower|mast|chimney/.test(q.k)) { const t = q.k.includes('chimney'); if (t) B.lathe(x, y - .3, z, [[1.2, 0], [.8, 24], [.9, 24.2], [.9, 24.8]], 16, L.brick, hex(0xc98468)); else for (let i = 0; i < 12; i++) { const w = 1.6 - i * .11, w2 = w - .11, a = y + i * 3, col: V3 = i % 2 ? [.85, .85, .85] : [.75, .15, .12]; for (const [p, r] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { B.bar([x + p * w, a, z + r * w], [x + p * w2, a + 3, z + r * w2], .06, L.metal, col, 5); B.bar([x + p * w, a, z + r * w], [x - r * w2 * (p * r > 0 ? 1 : 1), a + 3, z + p * w2], .03, L.metal, col, 4); } } }
   }

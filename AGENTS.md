@@ -25,6 +25,9 @@
 - `sky.ts` is the sky, light, weather and lamps; `wx.ts` reads the weather and `look.ts`, `pow.ts` go with it into the server, so these three import nothing from the browser.
 - `rides.ts` holds every car that is not traffic. Names on the wire: `u<person>` own car, `p<index>` parked, `f<person>_…` taken from the traffic.
 - `net.ts` is the page's side of the shared town, `server/room.ts` the server's; `node.ts` and `worker.ts` only host it. Whatever a visitor sends is checked in `room.ts`; names and messages go on the page as text, never as HTML.
+- What a page sends of its movements is chosen in `pack.ts`: Cloudflare counts incoming messages, so think twice before sending more. After a change of `pack.ts`, `net.ts` or `room.ts` run `pnpm town` and `node tools/crowd.ts 150` and compare with README, "How many people it carries".
+- `signs.ts` holds the heart by the roundabout and the pillars at the town limits, both made after photographs.
+- `audio.ts` makes every sound on the spot. The player's own engine goes through a gain of its own (key J, slider in the menu); keep whatever belongs to it on `eng.bus`.
 - Server files run in Node without a build: import with `.ts`, no enums, no parameter properties.
 - Every phrase is in `i18n.ts` in three languages, Belarusian first.
 - `places.ts` holds the places and their captions. Check a fact before adding it.
