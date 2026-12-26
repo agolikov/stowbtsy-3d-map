@@ -44,10 +44,10 @@ export function quit() { if (!run) return; for (const f of run.foes) drop(f.ride
 /** Back to the last checkpoint, standing, with the road ahead. */
 export function again() { const r = run; if (!r || r.done || r.ms < 0) return; const s = Math.max(markAt(r, r.next - 1), r.c.start) + 1, i = idx(r.c, s); put(r.c.lx[i], r.c.y[i], r.c.lz[i], heading(r.c, i)); r.s = s; r.missed = false; r.wrong = 0; }
 /** The hands are held on the grid, and the car rolls out after the finish. */
-export function hold() { const r = run; if (!r) return; if (r.ms < 0) { ask.y = 0; ask.brake = true; ask.x = 0; } else if (r.done) { const cap = r.c.loop ? 13 : 24; pilot(cap, r.c.loop ? 260 : 130); } }
+export function hold() { const r = run; if (!r) return; if (r.ms < 0) { ask.y = 0; ask.brake = true; ask.x = 0; ask.turn = null; } else if (r.done) { const cap = r.c.loop ? 13 : 24; pilot(cap, r.c.loop ? 260 : 130); } }
 /** Drives by itself along the line: after the finish, and in the tests. */
 export function pilot(cap = 1e9, stop = 0) {
-  const r = run!, c = r.c, D = driveOf(r.kind), k = ds(c), p = spotOn(c, r.s + (4 + me.v * .55) / k), dx = p.x - me.x, dz = p.z - me.z, turn = wrap(Math.atan2(dz, dx) - me.h), l = Math.hypot(dx, dz), need = Math.atan(2 * D.wb * Math.sin(turn) / Math.max(3, l)), lim = Math.min(.6, SIDE * air.grip * D.hold * D.wb / Math.max(4, me.v * me.v)); ask.x = clamp(need / lim, -1, 1); ask.brake = false;
+  ask.turn = null; const r = run!, c = r.c, D = driveOf(r.kind), k = ds(c), p = spotOn(c, r.s + (4 + me.v * .55) / k), dx = p.x - me.x, dz = p.z - me.z, turn = wrap(Math.atan2(dz, dx) - me.h), l = Math.hypot(dx, dz), need = Math.atan(2 * D.wb * Math.sin(turn) / Math.max(3, l)), lim = Math.min(.6, SIDE * air.grip * D.hold * D.wb / Math.max(4, me.v * me.v)); ask.x = clamp(need / lim, -1, 1); ask.brake = false;
   const aside = Math.abs(side(c, me.x, me.z, r.s)); let v = Math.min(cap, r.pace[idx(c, Math.round(r.s + me.v * .15 / k))], Math.sqrt(SIDE * D.hold * air.grip * .8 * Math.max(3, l) / Math.max(.001, 2 * Math.abs(Math.sin(turn)))), aside > 1.5 ? Math.max(7, me.v - (aside - 1.5) * 4) : 1e9); if (stop) v = Math.min(v, Math.sqrt(Math.max(0, 2 * 4 * (stop - (r.s - r.goal) * k)))); if (v < .8) { ask.y = 0; ask.brake = true; } else ask.y = me.v < v - .4 ? 1 : me.v > v + .8 ? -1 : 0;
 }
 

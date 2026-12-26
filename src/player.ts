@@ -15,7 +15,7 @@ import { t } from './i18n';
 export type Mode = 'foot' | 'bike' | 'car';
 export const keys = new Set<string>();
 /** What the hands ask for: keyboard, touch and gamepad end up here. */
-export const ask = { x: 0, y: 0, run: false, brake: false, lookX: 0, lookY: 0 };
+export const ask = { x: 0, y: 0, run: false, brake: false, lookX: 0, lookY: 0, /** where a real steering wheel stands, -1 to 1: the front wheels follow it at once */ turn: null as number | null };
 export const me = { mode: 'foot' as Mode, x: 0, y: 0, z: 0, h: 0, v: 0, vy: 0, side: 0, yaw: 0, pitch: 0, steer: 0, lean: 0, first: true, surface: 'asphalt' as Surface, air: false, dist: 0, bump: 0, roll: 0, nose: 0, gear: 0, rev: 0, step: 0, moved: 0, ride: null as Ride | null, leaving: false };
 export const events = { hit: (_: number) => {}, step: (_: Surface, _r: boolean) => {}, edge: () => {}, wet: () => {}, door: (_open: boolean) => {}, out: () => {} };
 const GLOVE = hex(0x2c2a2a), OWN = 'me', moto = () => look.bike === 'moto';
@@ -146,7 +146,7 @@ export function move(dt: number) {
     const D = driveOf(me.ride!.kind); me.yaw = damp(clamp(me.yaw + ask.lookX, -2.6, 2.6), 0, Math.abs(ask.lookX) > 0 ? 0 : Math.abs(me.v) > 2 ? .9 : 0, dt); me.pitch = clamp(me.pitch + ask.lookY, -.7, .7);
     const soft = soft0 * D.soft, grip = (1 - .4 * soft) * air.grip, f = me.v; let a = -(.12 + .0009 * f * f * 1.0 + soft * (.5 + .05 * Math.abs(f))) * Math.sign(f) - 9.2 * slope(me.h) * .8; if (Math.abs(f) < .3 && Math.abs(ask.y) < .05) a = 0;
     if (ask.y > .05) a += f < -.2 ? 8 : ask.y * D.pull * Math.min(D.acc * grip, D.pow / Math.max(6, f)) * (f > D.top ? 0 : 1); if (ask.y < -.05) a += f > .3 ? 8.4 * ask.y * grip * Math.max(1, D.hold) : ask.y * 2.6 * (f < -7 ? 0 : 1); if (ask.brake) a -= Math.sign(f) * Math.min(6 * grip, Math.abs(f) / dt); me.v = f + a * dt; if (ask.y < .05 && ask.y > -.05 && Math.abs(me.v) < .1) me.v = 0;
-    const lim = Math.min(.6, 7.4 * grip * D.hold * D.wb / Math.max(4, f * f)); me.steer = damp(me.steer, ask.x * lim, ask.x ? 3.4 : 5.5, dt); const w = me.v / D.wb * Math.tan(me.steer) * (ask.brake ? 1.35 : 1); me.h = wrap(me.h + w * dt); me.roll = damp(me.roll, clamp(me.v * w * .0052, -.055, .055), 6, dt); me.nose = damp(me.nose, clamp(-a * .0045, -.035, .035), 5, dt);
+    const lim = Math.min(.6, 7.4 * grip * D.hold * D.wb / Math.max(4, f * f)); me.steer = ask.turn !== null ? damp(me.steer, clamp(ask.turn * .62, -lim, lim), 16, dt) : damp(me.steer, ask.x * lim, ask.x ? 3.4 : 5.5, dt); const w = me.v / D.wb * Math.tan(me.steer) * (ask.brake ? 1.35 : 1); me.h = wrap(me.h + w * dt); me.roll = damp(me.roll, clamp(me.v * w * .0052, -.055, .055), 6, dt); me.nose = damp(me.nose, clamp(-a * .0045, -.035, .035), 5, dt);
     const q = go(Math.cos(me.h) * me.v * dt, Math.sin(me.h) * me.v * dt, D.pts, D.r, .3); if (q.hit) bang(q, 1); bumpCrowd(1.25); gears(Math.abs(me.v) / D.k, dt, me.ride!.kind === 'tesla');
   }
   // up and down: follow the ground, fall when it drops away

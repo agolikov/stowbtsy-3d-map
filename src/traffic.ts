@@ -3,7 +3,8 @@ import { Builder, L, U, V3, clamp, ctx, damp, hex, lerp, rng, wrap } from './cor
 import { F, W, Way, addTrunk, onRoad, crossingsOf, deckAt, groundAt, heightAt, nearestWay, node } from './world';
 import { BikeStyle, bikeBars, bikeFrame, bikeWheel, pose, trainCar } from './models';
 import { flow, rides } from './rides';
-import { beginLights, endLights, headlights } from './sky';
+import { now as air, beginLights, endLights, headlights } from './sky';
+import { PLAZAS, lively, outside, standOn } from './life';
 import { spanOf } from './cars';
 import { VAN, buildFleet, parked, drawParked, drawVehicle } from './fleet';
 import { swarmBegin, swarmEnd, swarmKind, swarmPeople, swarmPut } from './swarm';
@@ -24,11 +25,11 @@ function extend(a: Walker, ok: (w: Way) => boolean, off: (w: Way) => number, sta
   if (!best) return false; a.wi = best[0]; a.k = best[1]; a.dir = best[2]; return true;
 }
 interface Car extends Walker { kind: string; tint: V3; x: number; z: number; y: number; h: number; v: number; len: number; roll: number; max: number; wait: number; horn: number; tilt: number; pit: number; steer: number }
-interface Man extends Walker { x: number; z: number; y: number; h: number; v: number; s: number; want: number; look: V3[]; coat: boolean; shawl: boolean; size: number; bike: boolean; fem: boolean; talk: number; near: number }
+interface Man extends Walker { x: number; z: number; y: number; h: number; v: number; s: number; want: number; look: V3[]; coat: boolean; shawl: boolean; size: number; bike: boolean; fem: boolean; talk: number; near: number; /** a stroller on a square: which square, how long to stand yet, where to, and beside whom */ plaza: boolean; sq: number; rest: number; tx: number; tz: number; mate: number }
 const cars: Car[] = [], men: Man[] = [];
 let roads: number[] = [], paths: number[] = [];
 const COAT = [0x3c4a5c, 0x7a3a34, 0x2f3438, 0x8a7a5a, 0x4f6a58, 0xa8643a, 0x6a5a78, 0xb8b0a0, 0x35506a, 0x9a3f5a].map(hex), TROU = [0x2c3440, 0x3a3a3c, 0x5a5248, 0x24344a, 0x44403a].map(hex), HATS = [0x4a3a2c, 0x2a2624, 0x8a6a42, 0x6a452c, 0x7a3a24, 0xb89860].map(hex);
-export let CARS = 24, MEN = 44;
+export let CARS = 24, MEN = 52, STROLL = 34;
 
 // ── railway
 interface Line { p: [number, number][]; s: number[]; len: number }
@@ -56,7 +57,7 @@ function onLine(l: Line, s: number): [number, number] { let a = 0, b = l.s.lengt
 let gates: { x: number; z: number }[] = []; let lampsOn: THREE.InstancedMesh;
 
 export function buildTraffic() {
-  if (ctx.low) { CARS = 11; MEN = 18; }
+  if (ctx.low) { CARS = 11; MEN = 20; STROLL = 14; }
   W.ways.forEach((w, wi) => { w[4].forEach((n, k) => { (at.get(n) ?? at.set(n, []).get(n)!).push([wi, k]); }); if (PAVED(w)) roads.push(wi); if (WALK(w)) paths.push(wi); });
   buildFleet(); swarmPeople(150); for (const st of ['basket', 'mtb', 'road', 'moto'] as BikeStyle[]) { swarmKind('bframe_' + st, bikeFrame(null, st), 80); swarmKind('bbars_' + st, bikeBars(null, st), 80); swarmKind('bwheel_' + st, bikeWheel(st), 160); } swarmKind('bframe', bikeFrame(null), 50); swarmKind('bbars', bikeBars(null), 50); swarmKind('bwheel', bikeWheel(), 100); for (const k of ['head', 'mid', 'loco', 'tank', 'box'] as const) swarmKind('t_' + k, trainCar(k), k === 'tank' || k === 'box' ? 44 : 8);
   findLines(); if (lines.length) { const a = lines[0], b = lines[lines.length > 1 ? 1 : 0]; trains.push({ line: a, s: a.len * .2, v: 19, cars: ['head', 'mid', 'mid', 'head'], dir: 1, next: 0 }, { line: b, s: b.len * .95, v: 15, cars: ['loco', ...Array.from({ length: 22 }, (_, i) => i % 7 < 4 ? 'tank' : 'box')], dir: -1, next: 0 }); }
@@ -66,13 +67,13 @@ export function buildTraffic() {
   // colour of leaves of the road users never changes, so all is made at once
   for (let i = 0; i < CARS; i++) cars.push({ kind: ['sedan2', 'hatch', 'suv', 'sedan2', 'wagon', 'sedan', 'van', 'suv', 'bus', 'hatch', 'wagon', 'truck'][i % 12], tint: carColour(i * 7 + 2), wi: -1, k: 0, dir: 1, side: 1, path: [], x: 0, z: 0, y: 0, h: 0, v: 0, len: 4.4, roll: 0, max: 12, wait: 0, horn: 0, tilt: 0, pit: 0, steer: 0 });
   for (const c of cars) { if (c.kind === 'bus') { c.tint = hex(0xe9e4d2); c.len = 11.9; } if (c.kind === 'truck') { c.tint = hex(0x3f6a8a); c.len = 8.6; } if (c.kind === 'van') { c.len = 5.5; c.tint = VAN[0]; } }
-  for (let i = 0; i < MEN; i++) { const old = i % 5 === 0; men.push({ wi: -1, k: 0, dir: 1, side: 1, path: [], x: 0, z: 0, y: 0, h: 0, v: 0, s: R() * 9, want: old ? .9 : 1.15 + R() * .5, look: [COAT[i % COAT.length], TROU[i % 5], HATS[i % 6]], coat: i % 3 === 0, shawl: old, size: .9 + R() * .14, bike: i % 9 === 4, fem: old || i % 2 === 1, talk: 0, near: 1e9 }); }
+  for (let i = 0; i < MEN + STROLL; i++) { const old = i % 5 === 0; men.push({ wi: -1, k: 0, dir: 1, side: 1, path: [], x: 0, z: 0, y: 0, h: 0, v: 0, s: R() * 9, want: old ? .9 : 1.15 + R() * .5, look: [COAT[i % COAT.length], TROU[i % 5], HATS[i % 6]], coat: i % 3 === 0, shawl: old, size: .9 + R() * .14, bike: i < MEN && i % 9 === 4, fem: old || i % 2 === 1, talk: 0, near: 1e9, plaza: i >= MEN, sq: -1, rest: 0, tx: 0, tz: 0, mate: i >= MEN && (i - MEN) % 5 === 1 || i >= MEN && (i - MEN) % 5 === 3 ? i - 1 : -1 }); }
 }
 let lampPos: V3[] = []; const carMat = () => (ctx.scene.children.find(o => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh).material as THREE.Material;
 /** Puts a road user on some street between r0 and r1 metres away, out of sight if it can be. */
-function spawn(a: Walker & { x: number; z: number; y: number; h: number; v: number }, list: number[], ok: (w: Way) => boolean, off: (w: Way) => number, r0: number, r1: number, first: boolean) {
+function spawn(a: Walker & { x: number; z: number; y: number; h: number; v: number }, list: number[], ok: (w: Way) => boolean, off: (w: Way) => number, r0: number, r1: number, first: boolean, here?: (x: number, z: number) => boolean) {
   for (let t = 0; t < 22; t++) {
-    const g = R() * 6.283, r = Math.sqrt(lerp(r0 * r0, r1 * r1, R())), n = nearestWay(me.x + Math.cos(g) * r, me.z + Math.sin(g) * r, 45, ok); if (!n) continue; const d = Math.hypot(n.x - me.x, n.z - me.z); if (d < r0 * .8) continue;
+    const g = R() * 6.283, r = Math.sqrt(lerp(r0 * r0, r1 * r1, R())), n = nearestWay(me.x + Math.cos(g) * r, me.z + Math.sin(g) * r, 45, ok); if (!n) continue; const d = Math.hypot(n.x - me.x, n.z - me.z); if (d < r0 * .8 || here && !here(n.x, n.z)) continue;
     if (!first && d < 260) { const vx = n.x - ctx.camera.position.x, vz = n.z - ctx.camera.position.z, q = wrap(Math.atan2(vz, vx) - me.h - me.yaw); if (Math.abs(q) < .9 && d < 200) continue; }
     a.wi = n.wi; a.dir = ok === PAVED && n.way[3] & F.one ? 1 : R() < .5 ? 1 : -1; a.k = a.dir > 0 ? n.k : n.k + 1; a.path = []; if (cars.some(c => c !== a as any && c.wi >= 0 && Math.hypot(c.x - n.x, c.z - n.z) < 16) && ok === PAVED) continue; const o = off(n.way) * a.side, ux = n.ux * a.dir, uz = n.uz * a.dir; a.x = n.x - uz * o; a.z = n.z + ux * o; a.h = Math.atan2(uz, ux); a.y = groundAt(a.x, a.z); extend(a, ok, off, 5); a.path.shift(); for (let i = 0; i < 3; i++) extend(a, ok, off, 5); if (a.path.length) return true;
   } a.wi = -1; return false; void list;
@@ -85,9 +86,23 @@ export const heardPassing = (d: number, x: number, z: number, v: number) => { co
 export const extra = { f: (_dt: number) => {} };
 flow.near = (x, z, r) => cars.flatMap((c, i) => c.wi >= 0 && c.v < 2.2 && Math.hypot(c.x - x, c.z - z) < r ? [{ id: 't' + i + '.' + (taken + 1), kind: c.kind, tint: c.tint, x: c.x, y: c.y, z: c.z, h: c.h, flow: i }] : []); let taken = 0;
 /** The car goes to the player, its driver walks off along the street. */
-flow.take = i => { const c = cars[i]; taken++; const m = men.filter(m => !m.bike).sort((a, b) => b.near - a.near)[0], n = nearestWay(c.x, c.z, 40, WALK); if (m && n) { const k = n.ux * Math.cos(c.h) + n.uz * Math.sin(c.h) > 0 ? 1 : -1; m.wi = n.wi; m.dir = -k; m.k = m.dir > 0 ? n.k : n.k + 1; m.side = 1; m.path = []; m.x = c.x + Math.sin(c.h) * 2.1 - Math.cos(c.h) * .8; m.z = c.z - Math.cos(c.h) * 2.1 - Math.sin(c.h) * .8; m.h = wrap(c.h + Math.PI); m.v = 0; m.near = 3; extend(m, WALK, edge, 5); m.path = m.path.slice(-1); } c.wi = -1; c.x = 1e6; };
+flow.take = i => { const c = cars[i]; taken++; const m = men.filter(m => !m.bike && !m.plaza).sort((a, b) => b.near - a.near)[0], n = nearestWay(c.x, c.z, 40, WALK); if (m && n) { const k = n.ux * Math.cos(c.h) + n.uz * Math.sin(c.h) > 0 ? 1 : -1; m.wi = n.wi; m.dir = -k; m.k = m.dir > 0 ? n.k : n.k + 1; m.side = 1; m.path = []; m.x = c.x + Math.sin(c.h) * 2.1 - Math.cos(c.h) * .8; m.z = c.z - Math.cos(c.h) * 2.1 - Math.sin(c.h) * .8; m.h = wrap(c.h + Math.PI); m.v = 0; m.near = 3; extend(m, WALK, edge, 5); m.path = m.path.slice(-1); } c.wi = -1; c.x = 1e6; };
 export const honk = { f: (_x: number, _z: number) => {} };
-export function resetTraffic() { for (const c of cars) if (Math.hypot(c.x - me.x, c.z - me.z) > 380) c.wi = -1; for (const m of men) if (Math.hypot(m.x - me.x, m.z - me.z) > 150) m.wi = -1; started = false; }
+export function resetTraffic() { for (const c of cars) if (Math.hypot(c.x - me.x, c.z - me.z) > 380) c.wi = -1; for (const m of men) if (Math.hypot(m.x - me.x, m.z - me.z) > 150) m.wi = m.sq = -1; started = false; }
+let wasOut = -1;
+/** Is this spot out of the player's sight, or far enough for somebody to come or go there unnoticed? */
+const unseen = (x: number, z: number, d: number, far: number) => d > far || d > 14 && Math.abs(wrap(Math.atan2(z - ctx.camera.position.z, x - ctx.camera.position.x) - me.h - me.yaw)) > 1.1;
+/** Finds a stroller a square that has too few people yet. */
+function toSquare(m: Man, need: number[]): boolean {
+  const l = m.mate >= 0 ? men[m.mate] : null; if (l) { if (l.sq < 0) return false; m.sq = l.sq; m.x = l.x + Math.sin(l.h) * .8; m.z = l.z - Math.cos(l.h) * .8; }
+  else { const k = need.findIndex(n => n > 0); if (k < 0) return false; for (let t = 0; ; t++) { if (t > (started ? 5 : 40)) return false; const q = standOn(PLAZAS[k], R); if (!q) continue; const d = Math.hypot(q[0] - me.x, q[1] - me.z); if (started ? !unseen(q[0], q[1], d, 95) : d < 4) continue; [m.x, m.z] = q; break; } m.sq = k; m.rest = R() < .6 ? R() * 25 : 0; const g = m.rest ? null : standOn(PLAZAS[k], R, m); m.tx = g?.[0] ?? m.x; m.tz = g?.[1] ?? m.z; }
+  need[m.sq]--; m.h = R() * 6.283; m.v = 0; m.y = groundAt(m.x, m.z); m.near = Math.hypot(m.x - me.x, m.z - me.z); return true;
+}
+/** One step of a stroller: across the square to some spot, a while there, and on; the second of a pair keeps beside the first and turns to them when they stand. */
+function stroll(m: Man, dt: number): [want: number, turn: number] {
+  const l = m.mate >= 0 ? men[m.mate] : null; if (l) { const still = l.rest > 0, k = still ? 0 : .75, x = still ? l.x + Math.cos(l.h) * 1.15 : l.x + Math.sin(l.h) * k, z = still ? l.z + Math.sin(l.h) * 1.15 : l.z - Math.cos(l.h) * k, d = Math.hypot(x - m.x, z - m.z); m.rest = still && d < .5 ? 1 : 0; return d < .22 || m.rest ? [0, wrap((still ? Math.atan2(l.z - m.z, l.x - m.x) : l.h) - m.h)] : [clamp(l.v + (d - .2) * 1.4, .3, 2), wrap(Math.atan2(z - m.z, x - m.x) - m.h)]; }
+  if (m.rest > 0) { m.rest -= dt; if (m.rest <= 0) { const g = standOn(PLAZAS[m.sq], R, m); if (g) [m.tx, m.tz] = g; else m.rest = 3; } return [0, 0]; } const d = Math.hypot(m.tx - m.x, m.tz - m.z); if (d < .7) { m.rest = 3 + R() * 24; return [0, 0]; } return [m.want * .85, wrap(Math.atan2(m.tz - m.z, m.tx - m.x) - m.h)];
+}
 export function updateTraffic(dt: number, full = true) {
   crowd.length = 0; rolling.k = 0; swarmBegin(); beginLights(); dt = Math.min(dt, .06); const eye = ctx.camera.position; drawParked(eye.x, eye.z); extra.f(dt);
   // trains first, since cars wait for them
@@ -106,14 +121,22 @@ export function updateTraffic(dt: number, full = true) {
     q.setFromEuler(e.set(0, -c.h, c.pit, 'YZX')); c.roll += c.v * dt; c.steer = damp(c.steer, clamp(turn * 1.1, -.5, .5), 6, dt); drawVehicle(c.kind, m4.compose(v3.set(c.x, c.y, c.z), q, s3), c.tint, Math.hypot(c.x - eye.x, c.z - eye.z, c.y - eye.y), c.roll, c.steer, true, -16); if (d < 62) heardPassing(d, c.x, c.z, c.v); if (d < 30) for (const o of c.len > 8 ? [-c.len * .36, 0, c.len * .36] : [-c.len * .27, c.len * .27]) crowd.push([c.x + ch * o, c.z + sh * o, c.len > 5 ? 1.25 : 1.0]);
   }
   // where many players have come together the town's own walkers make room for them
-  const walkers = flow.closed ? 0 : Math.max(12, men.length - flow.company); for (let i = 0; i < walkers; i++) {
-    const m = men[i]; m.near = Math.hypot(m.x - me.x, m.z - me.z); const ok = m.bike ? RIDE : WALK, off = m.bike ? rideAt : edge, far = m.bike ? 230 : 165; if (m.wi < 0 || m.near > far + 25) { m.side = m.bike ? 1 : R() < .5 ? 1 : -1; if (!spawn(m, paths, ok, off, started ? 70 : 9, far, !started)) continue; m.v = m.bike ? 4 : m.want; }
+  const out = flow.closed ? 0 : outside((air.ms / 3600e3 + 3) % 24, air.rain, air.wx.temp), here = lively(me.x, me.z), jumped = Math.abs(out - wasOut) > .2; wasOut = out; const walkers = Math.min(Math.round(MEN * out * here), Math.max(6, MEN - flow.company));
+  const need = PLAZAS.map(p => Math.hypot(p.x - me.x, p.z - me.z) > 170 + p.r ? 0 : Math.round(STROLL * .85 * p.w * out * (1 - Math.min(.7, flow.company / 60)))); for (const m of men) if (m.sq >= 0) need[m.sq]--;
+  for (let i = 0; i < men.length; i++) {
+    const m = men[i]; m.near = Math.hypot(m.x - me.x, m.z - me.z);
+    const pal = m.mate >= 0 && m.sq >= 0 ? men[m.mate] : null; if (pal && pal.sq !== m.sq) { need[m.sq]++; m.sq = -1; }
+    if (m.plaza ? m.sq >= 0 && need[m.sq] < 0 && !pal : m.wi >= 0 && i >= walkers) if (jumped || unseen(m.x, m.z, m.near, 120)) { if (m.sq >= 0) need[m.sq]++; m.wi = m.sq = -1; }
+    if (m.plaza) { if (m.sq >= 0 && m.near > 260) { need[m.sq]++; m.sq = -1; } if (m.sq < 0 && !toSquare(m, need)) continue; } else if (m.wi < 0 && i >= walkers) continue;
+    const ok = m.bike ? RIDE : WALK, off = m.bike ? rideAt : edge, far = m.bike ? 230 : 165; if (!m.plaza && (m.wi < 0 || m.near > far + 25)) { m.side = m.bike ? 1 : R() < .5 ? 1 : -1; if (!spawn(m, paths, ok, off, started ? 70 : 9, far, !started, (x, z) => R() * Math.max(here, .3) < lively(x, z))) continue; m.v = m.bike ? 4 : m.want; }
+    let want = 0, turn = 0; if (m.plaza) [want, turn] = stroll(m, dt); else {
     while (m.path.length < 4) if (!extend(m, ok, off, 3)) break; while (m.path.length > 1 && Math.hypot(m.path[0][0] - m.x, m.path[0][1] - m.z) < (m.bike ? 3 : .8)) m.path.shift(); const p = m.path[0]; if (!p || m.path.length === 1 && Math.hypot(p[0] - m.x, p[1] - m.z) < 1.2) { m.dir = -m.dir; m.path = []; m.k = clamp(m.k, 0, W.ways[m.wi][4].length - 1); if (!extend(m, ok, off, 3)) m.k = m.dir > 0 ? 0 : W.ways[m.wi][4].length - 1; continue; }
-    let want = m.bike ? 4.3 : m.want, turn = wrap(Math.atan2(p[1] - m.z, p[0] - m.x) - m.h); const dx = me.x - m.x, dz = me.z - m.z, f = dx * Math.cos(m.h) + dz * Math.sin(m.h), s = -dx * Math.sin(m.h) + dz * Math.cos(m.h); if (m.near < 7 && Math.abs(me.v) > 2 && !m.bike) { const g = s > 0 ? -1 : 1; m.x -= Math.sin(m.h) * g * dt * 1.5; m.z += Math.cos(m.h) * g * dt * 1.5; } else if (f > 0 && f < 2.2 && Math.abs(s) < .8) want = 0;
+    want = m.bike ? 4.3 : m.want; turn = wrap(Math.atan2(p[1] - m.z, p[0] - m.x) - m.h); }
+    const dx = me.x - m.x, dz = me.z - m.z, f = dx * Math.cos(m.h) + dz * Math.sin(m.h), s = -dx * Math.sin(m.h) + dz * Math.cos(m.h); if (m.near < 7 && Math.abs(me.v) > 2 && !m.bike) { const g = s > 0 ? -1 : 1; m.x -= Math.sin(m.h) * g * dt * 1.5; m.z += Math.cos(m.h) * g * dt * 1.5; } else if (f > 0 && f < 2.2 && Math.abs(s) < .8) want = 0;
     m.v = damp(m.v, want, 4, dt); m.h = wrap(m.h + clamp(turn * (m.bike ? 2.4 : 5), -4, 4) * dt); const mv = m.v * Math.max(.15, Math.cos(turn)); m.x += Math.cos(m.h) * mv * dt; m.z += Math.sin(m.h) * mv * dt; m.y = groundAt(m.x, m.z, m.y + 1); m.s += m.bike ? mv * dt * 1.15 : mv * dt / .72;
     if (m.near < 30) crowd.push([m.x, m.z, .3]); if (!full && m.near > 60) continue; const [ct, tr, ht] = m.look;
     if (m.bike) { const lean = clamp(turn * m.v * .12, -.25, .25), fx = m.x + Math.cos(m.h), fz = m.z + Math.sin(m.h); q.setFromEuler(e.set(lean, -m.h, Math.atan2(groundAt(fx, fz, m.y + 1) - m.y, 1.06), 'YZX')); m4.compose(v3.set(m.x, m.y, m.z), q, s3); const root = m4.clone(); swarmPut('bframe', root, ct); swarmPut('bbars', m4.copy(root).multiply(t4.makeTranslation(.76, .75, 0)), ct); for (const x of [0, 1.06]) swarmPut('bwheel', m4.copy(root).multiply(t4.makeRotationZ(-m.s * 2.6).setPosition(x, .335, 0)), [1, 1, 1]); pose({ ...riderPose(m.s, m.v), fem: m.fem }, root, (k, mm) => swarmPut('b_' + k, mm, k === 'thigh' || k === 'shin' ? tr : k === 'head' || k === 'long' ? ht : ct)); }
-    else { m4.compose(v3.set(m.x, m.y, m.z), q.setFromEuler(e.set(0, -m.h, 0)), t3.setScalar(m.size)); const P = walkPose(m.s, m.v); P.coat = m.coat; P.shawl = m.shawl; P.fem = m.fem; if (m.shawl) P.lean = .1; pose(P, m4, (k, mm) => swarmPut('b_' + k, mm, k === 'thigh' || k === 'shin' ? tr : k === 'head' || k === 'long' || k === 'shawl' ? ht : ct)); }
+    else { m4.compose(v3.set(m.x, m.y, m.z), q.setFromEuler(e.set(0, -m.h, 0)), t3.setScalar(m.size)); const P = walkPose(m.s, m.v); P.coat = m.coat; P.shawl = m.shawl; P.fem = m.fem; if (m.plaza && m.rest > 0 && (m.mate >= 0 || men[i + 1]?.mate === i)) { const g = Math.max(0, Math.sin(air.ms * .0006 + i * 2.1)) * (.5 + .5 * Math.sin(performance.now() * .004 + i)); P.ur = .12 + g * .5; P.fr = .3 + g * 1.2; } if (m.shawl) P.lean = .1; pose(P, m4, (k, mm) => swarmPut('b_' + k, mm, k === 'thigh' || k === 'shin' ? tr : k === 'head' || k === 'long' || k === 'shawl' ? ht : ct)); }
   }
   started = true; swarmEnd(); endLights();
 }

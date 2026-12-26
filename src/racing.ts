@@ -26,9 +26,11 @@ export function keepRaces() { try { const k = JSON.parse(host.get('races', 'null
 const save = () => host.set('races', JSON.stringify(kept)), bestOf = (t: Track, car: string) => kept.best[t.id + '.' + car] ?? null;
 
 // ── which races are called, and the one I am in
-let no = new Set<number>(), awaited = 0; const mine = () => [...races.values()].find(r => r.who.some(([id]) => id === net.id)) ?? null, nameOf = (id: number) => id === net.id ? net.name || tr('you') : peers.get(id)?.name ?? '…', open = () => [...races.values()].filter(r => !r.who.some(([id]) => id === net.id) && trackOf(r.track));
+let no = new Set<number>(), awaited = 0; const mine = () => [...races.values()].find(r => r.who.some(([id]) => id === net.id)) ?? null, nameOf = (id: number) => id === net.id ? net.name || tr('you') : peers.get(id)?.name ?? ([...races.values()].flatMap(r => r.who).find(([i]) => i === id)?.[2] || '…'), open = () => [...races.values()].filter(r => !r.who.some(([id]) => id === net.id) && trackOf(r.track));
 const inviting = () => R.run ? null : open().filter(r => !r.on && r.who.length < RACERS && !no.has(r.id)).pop() ?? null;
 net.ghost = p => R.racing(p);
+// a race goes on apart from the town: after a break in the wire the server has to hear of it again
+net.entered = () => { if (R.run) { if (R.run.net) { R.run.mates.forEach(m => { m.peer = null; }); } race({ do: 'alone' }); } };
 net.raced = (now, was) => {
   const id = now?.id ?? was!.id, m = !!now?.who.some(([i]) => i === net.id), had = !!was?.who.some(([i]) => i === net.id), t = trackOf((now ?? was)!.track); if (!t) return;
   if (awaited === id && now) { awaited = 0; if (!m) host.tell(tr('raceLate'), 4); }
@@ -43,13 +45,13 @@ let card = 0, at = 0, gave = false;
 function begin(c: RaceCard) {
   const t = trackOf(c.track)!, slot = c.who.findIndex(([i]) => i === net.id); card = c.id; at = c.at; setOff(t, c.car, 0, c.who.filter(([i]) => i !== net.id).map(([i]) => ({ peer: peers.get(i) ?? null, id: i, name: nameOf(i), s: 0, done: 0 })), slot);
 }
-function solo(t: Track) { if (mine()) race({ do: 'leave' }); card = 0; setOff(t, kept.car, kept.foes, null, 0); }
+function solo(t: Track) { race({ do: 'alone' }); card = 0; setOff(t, kept.car, kept.foes, null, 0); }
 function setOff(t: Track, car: string, foes: number, mates: R.Mate[] | null, slot: number) {
   host.free(); host.play(); gave = false; $('#finish').hidden = true; flow.closed = true; lend(car); R.words.start = tr('startWord'); R.words.finish = tr('finishWord'); R.line(t, car, bestOf(t, car), foes, mates, slot); const c = R.run!.c; R.run!.mates.forEach((m, i) => { m.s = c.start - 4 - i * 2; }); host.ready(); mark.race(t.id, (mates?.length ?? 0) + 1, car);
   $('#hud').classList.add('raced'); $('#race').hidden = false; hudT = 0; big(''); if (!host.touch) host.tell(tr('hRace'), 8); refresh();
 }
 /** Out of the race, back in the own car on the same spot. */
-export function quitRace(tell = true) { const r = R.run; if (tell && mine()) race({ do: 'leave' }); card = 0; $('#finish').hidden = true; if (r) { R.quit(); lend(null); flow.closed = false; $('#hud').classList.remove('raced'); $('#race').hidden = true; big(''); $('#split').textContent = ''; host.over(); } refresh(); }
+export function quitRace(tell = true) { const r = R.run; if (tell && (r || mine())) race({ do: 'leave' }); card = 0; $('#finish').hidden = true; if (r) { R.quit(); lend(null); flow.closed = false; $('#hud').classList.remove('raced'); $('#race').hidden = true; big(''); $('#split').textContent = ''; host.over(); } refresh(); }
 
 // ── while driving
 let hudT = 0, bigT = 0, splitT = 0; function big(s: string, sec = .9) { const e = $('#count3'); put(e, s); e.classList.remove('pop'); if (s) { void e.offsetWidth; e.classList.add('pop'); } bigT = sec; }

@@ -5,6 +5,7 @@ import { body, bush, entry, gable, lamp, sign } from './public';
 import { doors } from './schools';
 import { cover } from './ground';
 import { hang } from './letters';
+import { flowers, mastak, pizza } from './corner';
 
 /** Kozlova, Magistralnaya and Leninskaya: the houses seen in photographs, the kiosks, the kindergartens, and the paving round every house. */
 const L = { ...RAW, plaster: RAW.plaster + FRESH, brick: RAW.brick + FRESH }, GLASS: V3 = [.12, .155, .2], STEEL: V3 = [.66, .68, .7], GREY = hex(0xa9a59b), IRON = hex(0x2a2c2e), WOOD = hex(0xb98a56);
@@ -44,11 +45,6 @@ function benchBy(B: Builder, g: Fr, u: number, v: number) { const q = g.P(u, v);
 
 // ---------------------------------------------------------------- Leninskaya and Magistralnaya
 
-/** Mastak, Leninskaya 83: two floors of glass under a band of yellow and green. */
-const builder: Special = (B, b, p, _f, _hl, _hw, o) => {
-  const Y = hex(0xe8c23c), GR = hex(0x7ba05a), a = body(B, b, p, o, { floors: 2, F: 3.9, H: 8.6, lift: .5, step: 3.2, w: 2, hh: 1.7, sill: 1.3, foot: [L.panel, hex(0x86827a)], lines: (_i, _w, len) => [Array.from({ length: Math.ceil(len / 1.1) }, (_, k) => -len / 2 + k * 1.1), [7.3]], paint: (u, h, _i, len) => [h > 7.3 ? RAW.siding : L.plaster, h > 7.3 ? Math.floor((u + len / 2) / 1.1) % 3 === 0 ? GR : Y : hex(0xe6e2d4)], wins: (i) => i === 1 ? [] : null, top: hex(0x7b7f80) }), { g, len } = a.side(1), e = len / 2 - .4;
-  glazing(B, g, .06, [-e, e, 4.5, 7.2], 18, 2, WHITE, .09, GLASS); glazing(B, g, .06, [-e, e, .45, 3.2], 12, 1, WHITE, .1, GLASS); g.box(0, 3.3, .3, len, 1, .5, RAW.siding, Y, true); sign('мастак', g, -2, 3.42, .6, 7, .85, 'МАСТАК', '#d8541e'); sign('мастак2', g, 7, 3.5, .6, 6, .5, 'СТРОИТЕЛЬНЫЙ МАГАЗИН', '#33552a'); sign('амі', g, -10.5, 7.45, .1, 2.6, .9, 'АМІ', '#ffffff', '#b8322a'); doors(B, g, -2, .16, 2.4, 2.5, 4); stairs(g, -2, 0, 7, 2, RAW.panel, GREY); cover('pave', rect(g, 0, 4, len / 2, 4)); green(B, g, [-13, 11, 13.4], 3, 1.8);
-};
 /** Smak, Haharyna 2: a small gabled shop behind a stepped false front, a tiled canopy. */
 const smak: Special = (B, b, p, _f, _hl, _hw, o) => {
   const CR = hex(0xe9d9ae), BR = hex(0x5e4636), a = body(B, b, p, o, { floors: 1, F: 3.3, H: 3.5, step: 2.6, w: 1.2, hh: 1.4, foot: [L.panel, GREY], roof: [0x8c9296, .75], paint: () => [L.plaster, CR], wins: i => i === 0 ? [[-2.6, .9, 1.4, 1.5], [2.6, .9, 1.4, 1.5]] : null }), { g, len } = a.side(0), e = len / 2;
@@ -90,7 +86,7 @@ function climber(B: Builder, f: Fr, c: V3[]) {
   for (const u of [-.6, .6]) for (const v of [-.6, .6]) f.box(u, -.3, v, .1, 3, .1, RAW.paint, c[2]); f.box(0, 1.2, 0, 1.4, .1, 1.4, RAW.planks, WOOD, true); f.lathe(0, 2.6, 0, [[1.1, 0], [.001, .9]], 4, RAW.sheet, c[0]); for (let i = 0; i < 8; i++) { const h = (t: number) => 1.25 * (1 - t) ** 1.2 + .12, a = i / 8, b = (i + 1) / 8; facet(B, [f.at(.7 + a * 2.6, h(a), -.3), f.at(.7 + b * 2.6, h(b), -.3), f.at(.7 + b * 2.6, h(b), .3), f.at(.7 + a * 2.6, h(a), .3)], dirOf(f, .4, 0, 1), RAW.paint, c[1]); for (const s of [-.32, .32]) f.bar([.7 + a * 2.6, h(a) + .12, s], [.7 + b * 2.6, h(b) + .12, s], .04, RAW.paint, c[1], 5); } for (let i = 0; i < 4; i++) f.bar([-.95 + i * .1, .25 + i * .3, -.35], [-.95 + i * .1, .25 + i * .3, .35], .03, RAW.paint, c[0], 5); addTrunk(...f.P(0, 0), .8);
 }
 
-export const STREETS: Record<number, Special> = { 48186583: insurance, 48186564: energy, 48186568: cow, 48186572: sugar, 48187246: builder, 48184678: smak, 527633009: bakery, ...Object.fromEntries(Object.keys(GARDENS).map(k => [k, garden])) };
+export const STREETS: Record<number, Special> = { 48186583: insurance, 48186564: energy, 48186568: cow, 48186572: sugar, 48187246: mastak, 48187283: pizza, 822331039: flowers, 48184678: smak, 527633009: bakery, ...Object.fromEntries(Object.keys(GARDENS).map(k => [k, garden])) };
 
 // ---------------------------------------------------------------- kiosks and paving
 

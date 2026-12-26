@@ -6,7 +6,7 @@ interface Side extends WebSocket { accept(): void } declare const WebSocketPair:
 
 /** The town lives in a folder of a larger site; what comes without the folder is served as well, for `wrangler dev`. */
 /** The number goes up when page and server begin to say something new to each other: a town with somebody in it keeps running its old code after a deploy, and a new name opens a new one at once. */
-const TOWN = 'stowbtsy-2';
+const TOWN = 'stowbtsy-3';
 const HOME = '/stowbtsy', land = (q: Request) => q.headers.get('CF-IPCountry') ?? '';
 export default { fetch(q: Request, env: Env): Promise<Response> | Response {
   const u = new URL(q.url); if (u.pathname === HOME) { u.pathname += '/'; return Response.redirect(u.href, 301); } if (u.pathname.startsWith(HOME + '/')) { u.pathname = u.pathname.slice(HOME.length); q = new Request(u, q); }

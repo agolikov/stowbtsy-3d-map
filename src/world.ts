@@ -96,6 +96,8 @@ export const SCHOOL4 = { id: 4, x: -115.8, z: -817.2, a: 3.0600, plan: [[-53, 0]
 /** Where no tree may stand: the pitch, the track and the stand of the stadium, and that school. */
 const CLEAR: number[][][] = [...FIELDS, [[446, -1938], [424, -1959], [400, -1934], [384, -1906], [400, -1888]], [[-749, -537], [-766, -551], [-800, -541], [-798, -512], [-758, -513]], [[-422, 416], [-359, 342], [-354, 330], [-352, 318], [-355, 306], [-362, 295], [-371, 287], [-383, 283], [-395, 283], [-407, 287], [-417, 294], [-440, 308], [-474, 348], [-478, 366], [-484, 377], [-486, 389], [-484, 402], [-478, 413], [-468, 421], [-457, 426], [-444, 427], [-432, 423]]];
 const within = (p: number[][], x: number, z: number) => { let s = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) s = !s; return s; };
+/** Two pavilions by the crossing of Leninskaya and Sviardlova. The map has older and smaller stalls there; their size follows a photograph. `t` along Sviardlova, `n` away from it. */
+const PAVILIONS = [{ id: 48187283, t: 16.6, w: 8.8, n: 7.9, d: 5, h: 3.4 }, { id: 822331039, t: 7, w: 5.5, n: 7.9, d: 4.3, h: 3 }];
 export const addWall = (ax: number, az: number, bx: number, bz: number, top: number, base = -1e9) => span(walls, Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.max(ax, bx) + 1, Math.max(az, bz) + 1, [ax, az, bx, bz, top, base]);
 export const addTrunk = (x: number, z: number, r: number) => { const t = [x, z, r]; span(trunks, x - r, z - r, x + r, z + r, t); return t; };
 /** The two circles of each car parked by the map, and the circles of cars that people have left. */
@@ -105,6 +107,9 @@ function index() {
   W.ways.forEach((w, wi) => { for (let k = 0; k + 1 < w[4].length; k++) { const [ax, az] = node(w[4][k]), [bx, bz] = node(w[4][k + 1]); span(segs, Math.min(ax, bx) - 2, Math.min(az, bz) - 2, Math.max(ax, bx) + 2, Math.max(az, bz) + 2, { w: wi, k, ax, az, bx, bz }); } });
   { const { x, z, a, plan, id } = SCHOOL4, c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number) => [x + c * u - s * v, z + s * u + c * v], p = [...plan].reverse().map(q => at(q[0], q[1])), low = Math.min(...p.map(q => heightAt(q[0], q[1]))), q = at(0, 3); CLEAR.push(p);
     W.blds.push({ id, t: 5, l: 4, h: 13.6, y: low, y1: heightAt(q[0], q[1]) + .45, p: p.flatMap(e => [Math.round(e[0] * 100), Math.round(e[1] * 100)]), r: 0, f: 0, s: 0, n: '', nm: '', rd: 0 }); }
+  for (const o of PAVILIONS) { const b = W.blds.find(e => e.id === o.id); if (!b) continue; const at = (t: number, n: number) => [-279 + .781 * t - .625 * n, 96 + .625 * t + .781 * n], q = (m: number) => [at(o.t - o.w / 2 - m, o.n - m), at(o.t + o.w / 2 + m, o.n - m), at(o.t + o.w / 2 + m, o.n + o.d + m), at(o.t - o.w / 2 - m, o.n + o.d + m)], p = q(0), y = p.map(e => heightAt(e[0], e[1])); b.p = p.flatMap(e => [Math.round(e[0] * 100), Math.round(e[1] * 100)]); b.h = o.h; b.y = Math.min(...y); b.y1 = Math.max(y[0], y[1]); CLEAR.push(q(1.6)); }
+  // cars before the Mastak shop
+  for (const [i, u] of [-2.6, 2.7, 8].entries()) { const a = 2.304, x = -286.4 - Math.cos(a) * u + Math.sin(a) * 10.2, z = 35.3 - Math.sin(a) * u - Math.cos(a) * 10.2; W.parked.push([x, z, a + (i === 1 ? Math.PI : 0), 1234 + i * 811]); }
   for (const b of W.blds) {
     let cx = 0, cz = 0; const n = b.p.length / 2;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = b.p[2 * i] / 100, az = b.p[2 * i + 1] / 100, bx = b.p[2 * j] / 100, bz = b.p[2 * j + 1] / 100; cx += ax / n; cz += az / n; if (b.t !== 8) addWall(ax, az, bx, bz, b.y + b.h); }

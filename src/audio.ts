@@ -1,7 +1,7 @@
 import { clamp } from './core';
 import type { Surface } from './world';
 /** Every sound is made here on the spot; there are no recordings. */
-let A: AudioContext | null = null, out: GainNode, comp: AudioNode, noise: AudioBuffer; export let muted = false; let pausedNow = false;
+let A: AudioContext | null = null, out: GainNode, comp: AudioNode, noise: AudioBuffer; export let muted = false; let held = 1;
 /** How loud everything is and how loud the player's own engine is, 0 to 1. */
 let all = .8, own = .5; export const engineGain = () => own ** 1.6 * 1.15;
 interface Loop { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode } const loops: Record<string, Loop> = {}; let eng: { bus: GainNode; g: GainNode; f: BiquadFilterNode; load: GainNode; into: GainNode; hum: OscillatorNode[] } | null = null, side: StereoPannerNode;
@@ -14,8 +14,11 @@ export function wake() {
   const bus = A.createGain(), g = A.createGain(), f = A.createBiquadFilter(), body = A.createBiquadFilter(), into = A.createGain(), load = A.createGain(), bite = A.createWaveShaper(), high = A.createBiquadFilter(); bus.gain.value = engineGain(); g.gain.value = load.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = .5; body.type = 'peaking'; body.frequency.value = 118; body.Q.value = .9; body.gain.value = 5; bite.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i - 128) / 128 * 3.4) * .55); high.type = 'bandpass'; high.frequency.value = 900; high.Q.value = .45;
   into.connect(f); f.connect(body); body.connect(g); into.connect(bite); bite.connect(high); high.connect(load); load.connect(g); g.connect(bus); bus.connect(out); const hum = [1, 2.98].map((k, i) => { const o = A!.createOscillator(), v = A!.createGain(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = 100 * k; v.gain.value = 0; o.connect(v); v.connect(bus); o.start(); (o as OscillatorNode & { v: GainNode }).v = v; return o; }); eng = { bus, g, f, load, into, hum };
 }
-export function mute(v: boolean) { muted = v; if (A) out.gain.setTargetAtTime(v || pausedNow ? 0 : all, A.currentTime, .05); }
-export function hush(v: boolean) { pausedNow = v; mute(muted); }
+export function mute(v: boolean) { muted = v; if (A) out.gain.setTargetAtTime(v ? 0 : all * held, A.currentTime, .05); }
+/** How much of the town is left while the game stands still: a menu makes it softer, and it does not fall silent when the page is out of sight. */
+export function hush(k: number) { held = k; mute(muted); }
+/** A way for the sound of a page element through a filter, as through the shut doors of a car: how loud, and up to what pitch. */
+export function through(e: HTMLMediaElement): ((v: number, f: number) => void) | null { if (!A) return null; const a = A, s = a.createMediaElementSource(e), f = a.createBiquadFilter(), g = a.createGain(); f.type = 'lowpass'; f.frequency.value = 18e3; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(a.destination); return (v, c) => { g.gain.setTargetAtTime(v, a.currentTime, .12); f.frequency.setTargetAtTime(c, a.currentTime, .1); }; }
 /** The loudness of the town and, apart from it, of the player's own engine; 0 is silence. */
 export function loud(v: number) { all = clamp(v, 0, 1); mute(muted); } export function engineLoud(v: number) { own = clamp(v, 0, 1); if (eng && A) eng.bus.gain.setTargetAtTime(engineGain(), A.currentTime, .05); }
 const lv: Record<string, number> = {}; const set = (n: string, v: number, f?: number) => { const l = loops[n]; if (!l || !A) return; lv[n] = v; l.g.gain.setTargetAtTime(v, A.currentTime, .08); if (f) l.f.frequency.setTargetAtTime(f, A.currentTime, .08); };
@@ -42,9 +45,13 @@ function engineOf(k: string) {
 export function tryEngine(k = 'car') { wake(); if (!A || muted) return; const m = MOTOR[k] ?? MOTOR.car, t = A.currentTime, s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = strokes(MOTOR[k] ? k : 'car'); s.loop = true; f.type = 'lowpass'; f.frequency.value = m.c0 + m.cr * .4; const r = m.lo / m.hz; s.playbackRate.setValueAtTime(r, t); s.playbackRate.linearRampToValueAtTime(r + m.climb * .4 / m.hz, t + .45); s.playbackRate.linearRampToValueAtTime(r, t + 1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(m.gain * 1.2 * engineGain() * all, t + .06); g.gain.setTargetAtTime(0, t + .8, .08); s.connect(f); f.connect(g); g.connect(comp); s.start(t); s.stop(t + 1.3); }
 /** The loudest of the cars and motorcycles that go by; the traffic fills it anew every frame. */
 export const rolling = { k: 0, pan: 0, v: 0 }; export function goesBy(d: number, right: number, v: number) { const k = clamp(Math.abs(v) / 15, 0, 1) * clamp(1 - d / 62, 0, 1) ** 2; if (k > rolling.k) { rolling.k = k; rolling.pan = clamp(right / Math.max(4, d), -1, 1) * .8; rolling.v = Math.abs(v); } }
+interface Heard { mode: string; engine?: 'sport' | 'electric' | 'farm' | 'moto'; v: number; rev: number; gear: number; inside: boolean; gas: boolean; surface: Surface; pedal: boolean; train: number; freight: boolean; trees: number; height: number; rain: number; wind: number; birds: number; dark: number; season: string }
+let last: Heard | null = null;
+/** Called about once a second while no picture is drawn: the engine idles, nothing goes by, the wind, the rain and the birds go on. */
+export function linger() { if (!last) return; rolling.k = 0; hear(1, { ...last, v: 0, rev: 0, gas: false, pedal: false, train: 1e9 }); }
 let next = 2, clickT = 0, joint = 0, grain = 0, chirr = 1, dog = 30;
-export function hear(dt: number, s: { mode: string; engine?: 'sport' | 'electric' | 'farm' | 'moto'; v: number; rev: number; gear: number; inside: boolean; gas: boolean; surface: Surface; pedal: boolean; train: number; freight: boolean; trees: number; height: number; rain: number; wind: number; birds: number; dark: number; season: string }) {
-  if (!A || !eng) return; const v = Math.abs(s.v), t = A.currentTime, soft = s.surface === 'grass' || s.surface === 'dirt', car = s.mode === 'car';
+export function hear(dt: number, s: Heard) {
+  last = s; if (!A || !eng) return; const v = Math.abs(s.v), t = A.currentTime, soft = s.surface === 'grass' || s.surface === 'dirt', car = s.mode === 'car';
   set('air', clamp(v / 26, 0, 1) ** 1.4 * (car ? s.inside ? .07 : .12 : .34) + .012, 320 + v * 24); set('leaves', .006 + s.trees * .012); set('town', .035); set('tyre', s.mode === 'foot' ? 0 : clamp(v / 14, 0, 1) * (car ? s.inside ? .06 : .1 : .06) * (soft ? 1.8 : 1), (soft ? 330 : 720) + v * (car ? 14 : 60));
   const kind = s.engine ?? (car ? 'car' : ''); engineOf(kind); const m = MOTOR[kind];
   if (kind === 'electric') { const f = 130 + s.rev * 560; eng.hum.forEach((o, i) => { o.frequency.setTargetAtTime(f * [1, 2.98][i], t, .06); (o as OscillatorNode & { v: GainNode }).v.gain.setTargetAtTime([.004 + s.rev * .02 + (s.gas ? .008 : 0), s.rev * .006][i], t, .08); }); } else for (const o of eng.hum) (o as OscillatorNode & { v: GainNode }).v.gain.setTargetAtTime(0, t, .06);
