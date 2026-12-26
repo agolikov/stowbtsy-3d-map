@@ -5,12 +5,14 @@ interface Stub { fetch(r: Request): Promise<Response> } interface Env { TOWN?: {
 interface Side extends WebSocket { accept(): void } declare const WebSocketPair: new () => { 0: Side; 1: Side };
 
 /** The town lives in a folder of a larger site; what comes without the folder is served as well, for `wrangler dev`. */
+/** The number goes up when page and server begin to say something new to each other: a town with somebody in it keeps running its old code after a deploy, and a new name opens a new one at once. */
+const TOWN = 'stowbtsy-2';
 const HOME = '/stowbtsy', land = (q: Request) => q.headers.get('CF-IPCountry') ?? '';
 export default { fetch(q: Request, env: Env): Promise<Response> | Response {
   const u = new URL(q.url); if (u.pathname === HOME) { u.pathname += '/'; return Response.redirect(u.href, 301); } if (u.pathname.startsWith(HOME + '/')) { u.pathname = u.pathname.slice(HOME.length); q = new Request(u, q); }
   if (u.pathname === '/healthz') return new Response('ok\n'); if (u.pathname !== '/ws' && u.pathname !== '/api/online') return env.ASSETS.fetch(q);
   if (!env.TOWN) return new Response('the page goes on alone\n', { status: 404 }); // deployed by `pnpm web:solo`
-  if (u.pathname === '/ws' && !sameSite(q.headers.get('Origin'), u.host, env.ORIGINS)) return new Response('no\n', { status: 403 }); q = new Request(q); q.headers.set('X-Land', (q as Request & { cf?: { country?: string } }).cf?.country ?? land(q)); return env.TOWN.get(env.TOWN.idFromName('stowbtsy')).fetch(q);
+  if (u.pathname === '/ws' && !sameSite(q.headers.get('Origin'), u.host, env.ORIGINS)) return new Response('no\n', { status: 403 }); q = new Request(q); q.headers.set('X-Land', (q as Request & { cf?: { country?: string } }).cf?.country ?? land(q)); return env.TOWN.get(env.TOWN.idFromName(TOWN)).fetch(q);
 } };
 export class Town {
   private room: Room; constructor(_: unknown, env: Env) { this.room = new Room({ cap: +(env.CAP ?? 250), sitekey: env.TURNSTILE_SITEKEY, secret: env.TURNSTILE_SECRET }); }

@@ -28,6 +28,7 @@
 - `rides.ts` holds every car that is not traffic. Names on the wire: `u<person>` own car, `p<index>` parked, `f<person>_…` taken from the traffic.
 - `net.ts` is the page's side of the shared town, `server/room.ts` the server's; `node.ts` and `worker.ts` only host it. Whatever a visitor sends is checked in `room.ts`; names and messages go on the page as text, never as HTML.
 - What a page sends of its movements is chosen in `pack.ts`: Cloudflare counts incoming messages, so think twice before sending more. After a change of `pack.ts`, `net.ts` or `room.ts` run `pnpm town` and `node tools/crowd.ts 150` and compare with README, "How many people it carries".
+- When the messages between page and server change, raise the number in `TOWN` in `worker.ts`: on Cloudflare a town with people in it goes on with its old code after a deploy.
 - `signs.ts` holds the heart by the roundabout and the pillars at the town limits, both made after photographs.
 - `audio.ts` makes every sound on the spot. The player's own engine goes through a gain of its own (key J, slider in the menu); keep whatever belongs to it on `eng.bus`.
 - Server files run in Node without a build: import with `.ts`, no enums, no parameter properties.
