@@ -79,6 +79,10 @@ export const horn = (g = .12) => { for (const f of [392, 494]) tone(0, f, f, .42
 export const thud = (v: number) => { burst(0, .22, 190, clamp(v * .07, .1, .8), 'lowpass'); burst(0, .1, 1500, clamp(v * .02, .02, .25), 'bandpass'); };
 export const splash = () => burst(0, .5, 1100, .2, 'bandpass', .5);
 export const word = () => { tone(0, 880, 880, .16, .04, 'triangle'); tone(.09, 1175, 1175, .22, .035, 'triangle'); };
+/** The lights of the start: three low notes and a high one. */
+export const light = (go: boolean) => { tone(0, go ? 988 : 494, go ? 988 : 494, go ? .7 : .22, .09, 'square'); tone(0, go ? 1976 : 988, go ? 1976 : 988, go ? .5 : .16, .03, 'triangle'); };
+export const gate = (good = true) => { tone(0, good ? 784 : 330, good ? 784 : 262, .14, .05, 'triangle'); if (good) tone(.07, 1175, 1175, .3, .045, 'triangle'); };
+export const cheer = () => { [523, 659, 784, 1047].forEach((f, i) => tone(i * .11, f, f, i > 2 ? 1.3 : .4, .06, 'triangle')); burst(.1, 2.2, 1500, .12, 'bandpass', .6); burst(.5, 2, 900, .1, 'bandpass', .7); };
 export const found = () => { tone(0, 523, 523, .5, .05, 'triangle'); tone(.12, 659, 659, .5, .05, 'triangle'); tone(.24, 784, 784, .9, .05, 'triangle'); };
 export const thunder = (far: number) => { for (let i = 0; i < 6; i++) burst(far + i * .33 + Math.random() * .3, 1.1 + Math.random(), 90 + Math.random() * 130, .5 / (1 + i * .5), 'lowpass'); };
 export const door = () => { burst(0, .09, 300, .5, 'lowpass'); burst(.05, .05, 1700, .12, 'bandpass'); };

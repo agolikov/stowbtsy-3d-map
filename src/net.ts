@@ -15,10 +15,17 @@ import { Key } from './i18n';
 import { flagOf } from './flags';
 import type { Wx } from './wx';
 
+/** A race somebody has called: open to join until it is `on`. `who` holds the racers in the order of the grid, each with the time at the finish, 0 on the way, below zero for one who did not come. */
+export interface RaceCard { id: number; host: number; track: string; car: string; on: boolean; at: number; who: [id: number, ms: number][] }
+export const races = new Map<number, RaceCard>();
+
 /** Other people in the shared town. Without an answer from the server all of this stays quiet and the town works alone. */
 export interface Peer { id: number; name: string; land: string; look: Look; garb: Garb; buf: number[][]; mode: number; x: number; y: number; z: number; h: number; v: number; steer: number; step: number; gear: number; roll: number; lean: number; d: number; act: (Act & { at: number }) | null; tag: HTMLElement; says: HTMLElement; until: number; seen: boolean; look0: number; late: number; past: number[] | null; guess: number[] | null; ox: number; oz: number; rank: number; ride: Ride | null; muted: boolean; hi: number; sent: number }
 export const peers = new Map<number, Peer>();
-export const net = { on: false, name: '', land: '', tell: (_k: Key, ..._a: (string | number)[]) => {}, heard: (_who: string, _text: string) => {}, waved: (_p: Peer) => {}, changed: () => {}, taken: () => {} };
+export const net = { on: false, id: 0, name: '', land: '', tell: (_k: Key, ..._a: (string | number)[]) => {}, heard: (_who: string, _text: string) => {}, waved: (_p: Peer) => {}, changed: () => {}, taken: () => {}, raced: (_now: RaceCard | null, _was: RaceCard | null) => {}, /** in the same race: seen, but not bumped into */ ghost: (_p: Peer) => false };
+/** What the server's clock shows now, as near as the wire lets one know. */
+export const serverNow = () => Date.now() - skew, race = (m: { do: 'open' | 'set' | 'join' | 'go' | 'done' | 'leave'; id?: number; track?: string; car?: string; ms?: number }) => send({ t: 'race', ...m });
+function raceIn(now: RaceCard | null, id: number) { const was = races.get(id) ?? null; now ? races.set(id, now) : races.delete(id); net.raced(now, was); }
 /** How many are in town now, or null when no server answers. */
 export async function askOnline(): Promise<number | null> { try { const r = await fetch('api/online', { signal: AbortSignal.timeout(5000), cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return typeof j.online === 'number' ? j.online : null; } catch { return null; } }
 
@@ -49,20 +56,21 @@ const heardAt = (n: number) => { const late = Date.now() - n; if (!skewed) { ske
 function heardPoints(n: number, a: number[][]) { heardAt(n); for (const s of a) { const p = peers.get(s[0]); if (!p) continue; const b = p.buf; for (let i = 1; i + 7 < s.length; i += 8) { const at = n - s[i]; if (!b.length || at > b[b.length - 1][0]) b.push([at, ...s.slice(i + 1, i + 8)]); } if (b.length > 60) b.splice(0, b.length - 60); } }
 /** Where everybody who moved is now, every other second; for those out of sight there is nothing finer. */
 function heardState(n: number, a: number[][]) { heardAt(n); for (const s of a) { const p = peers.get(s[0]); if (!p) continue; const b = p.buf, at = n - (s[8] ?? 0); if (!b.length || at > b[b.length - 1][0]) b.push([at, ...s.slice(1, 8)]); if (b.length > 60) b.splice(0, b.length - 60); } }
-function clear() { for (const id of [...peers.keys()]) leave(id); for (const id of [...known]) forget(id); toWire.clear(); toLocal.clear(); net.changed(); }
+function clear() { for (const id of [...peers.keys()]) leave(id); for (const id of [...known]) forget(id); toWire.clear(); toLocal.clear(); for (const id of [...races.keys()]) raceIn(null, id); net.changed(); }
 
 // ── the wire
 function message(e: MessageEvent) {
   let m: any; try { m = JSON.parse(e.data); } catch { return; }
   if (m.t === 'k') heardPoints(m.n, m.a); else if (m.t === 's') heardState(m.n, m.a); else if (m.t === 'ask') void answer(m);
   else if (m.t === 'in') {
-    myId = m.id; net.name = m.name; net.land = m.land ?? ''; net.on = true; skewed = false; packer.reset(); lastRide = null; lastAct = null; for (const id of [...peers.keys()]) leave(id); const here = new Set((m.rides as RideIn[]).map(r => local(r.id))); for (const id of [...known]) if (!here.has(id)) forget(id); for (const [l, w] of [...toWire]) if (!here.has(l)) { toWire.delete(l); toLocal.delete(w); }
-    for (const p of m.people) come(p); for (const r of m.rides) rideIn(r); shareAir(m.wx as Wx | null, m.now); if (tries) net.tell('eBack'); tries = 0; net.changed();
+    myId = net.id = m.id; net.name = m.name; net.land = m.land ?? ''; net.on = true; skewed = false; packer.reset(); lastRide = null; lastAct = null; for (const id of [...peers.keys()]) leave(id); const here = new Set((m.rides as RideIn[]).map(r => local(r.id))); for (const id of [...known]) if (!here.has(id)) forget(id); for (const [l, w] of [...toWire]) if (!here.has(l)) { toWire.delete(l); toLocal.delete(w); }
+    for (const p of m.people) come(p); for (const r of m.rides) rideIn(r); for (const id of [...races.keys()]) raceIn(null, id); for (const r of m.races ?? []) raceIn(r, r.id); shareAir(m.wx as Wx | null, m.now); if (tries) net.tell('eBack'); tries = 0; net.changed();
   }
   else if (m.t === 'new') { come(m.p); if (peers.size < 25) net.tell('came', m.p.name); net.changed(); } else if (m.t === 'bye') { const p = peers.get(m.id); if (p) { if (peers.size < 25) net.tell('left', p.name); leave(m.id); net.changed(); } }
   else if (m.t === 'say') { const p = peers.get(m.id); if (!p || p.muted) return; p.says.textContent = m.m; p.until = performance.now() + 4500 + m.m.length * 70; net.heard(p.name, m.m); }
   else if (m.t === 'said') { net.heard('', m.m); if (!m.heard) net.tell('nobody'); } else if (m.t === 'slow') { for (const p of peers.values()) if (p.sent < 0) p.sent = 0; net.tell('tooFast'); }
   else if (m.t === 'wave') { const p = peers.get(m.id); if (!p || p.muted) return; p.hi = Date.now(); p.says.textContent = HI; p.until = performance.now() + 5000; net.waved(p); } else if (m.t === 'waved') { const p = peers.get(m.to); if (p) { p.sent = Date.now(); net.changed(); } }
+  else if (m.t === 'race') raceIn(m.r, m.r.id); else if (m.t === 'unrace') raceIn(null, m.id);
   else if (m.t === 'ride') rideIn(m.r); else if (m.t === 'unride') forget(local(m.id)); else if (m.t === 'taken') { const id = local(m.r.id); if (me.ride?.id === id) { switchTo('foot'); net.taken(); lastRide = null; } rideIn(m.r); }
   else if (m.t === 'look') { const p = peers.get(m.id); if (p) { p.look = asLook(m.look); p.garb = garbOf(p.look); } } else if (m.t === 'wx') shareAir(m.wx, m.now);
   else if (m.t === 'act') { const p = peers.get(m.id), r = rides.get(local(m.r)); if (p && r && !p.act) { const [a, b] = standAt(r.kind, m.side), c = Math.cos(r.h), s = Math.sin(r.h), dx = p.x - r.x, dz = p.z - r.z, near = Math.hypot(dx, dz) < 8; const q = beginAct(r, m.side, m.out, m.out ? [a - .1, b + m.side * .25, 0] : near ? [dx * c + dz * s, -dx * s + dz * c, wrap(p.h - r.h)] : [a, b, 0]); if (!q.set.g.visible) p.act = { ...q, at: performance.now() + p.late - 60 }; } }
@@ -120,7 +128,7 @@ export function drawPeers(dt: number): Set<string> {
     if (p.d < 165) flow.company++; const r = p.ride, ahead = p.d < 45 || (p.x - eye.x) * lx + (p.z - eye.z) * lz > 0; if (r && p.mode === 2) { r.x = p.x; r.y = p.y; r.z = p.z; r.h = p.h; r.steer = p.steer; r.roll = p.roll; if (p.d < 420 && ahead) settle(r, dt); }
     if (p.act && clock >= p.act.at) { busy.add(p.act.ride.id); if (p.d < 200) playAct(p.act, dt, p.garb, walkPose); else p.act.t += dt; if (p.act.t >= ACT) { p.act.set.g.visible = false; p.act = null; } } else if (p.mode !== 2 && p.d < FAR && p.rank < BODIES && ahead) body(p, dt);
     if (p.d < 62 && (p.mode === 2 || p.mode === 1 && p.look.bike === 'moto')) goesBy(p.d, -(p.x - eye.x) * Math.sin(me.h + me.yaw) + (p.z - eye.z) * Math.cos(me.h + me.yaw), p.v);
-    if (p.d < 40) { if (p.mode === 2 && r) { const s = spanOf(r.kind), C = Math.cos(r.h), S = Math.sin(r.h); for (const f of [s.x0 + 1, (s.x0 + s.x1) / 2, s.x1 - 1]) crowd.push([r.x + C * f, r.z + S * f, s.w / 2]); } else if (p.mode !== 2) crowd.push([p.x, p.z, p.mode ? .5 : .3]); }
+    if (p.d < 40 && !net.ghost(p)) { if (p.mode === 2 && r) { const s = spanOf(r.kind), C = Math.cos(r.h), S = Math.sin(r.h); for (const f of [s.x0 + 1, (s.x0 + s.x1) / 2, s.x1 - 1]) crowd.push([r.x + C * f, r.z + S * f, s.w / 2]); } else if (p.mode !== 2) crowd.push([p.x, p.z, p.mode ? .5 : .3]); }
     tag(p, clock, r);
   } return busy;
 }
@@ -131,7 +139,7 @@ function body(p: Peer, dt: number) {
 }
 /** The name over a head, while the person can be seen and is not far. */
 function tag(p: Peer, clock: number, r: Ride | null) {
-  if (p.until && clock > p.until) { p.until = 0; p.says.textContent = ''; } const c = ctx.camera, top = p.mode === 2 ? (r ? spanOf(r.kind).h + .35 : 1.9) : p.mode === 1 ? 2.05 : 1.98; v4.set(p.x, p.y + top, p.z).project(c); const near = p.rank < NAMES && p.d < (p.until ? 75 : 55) && v4.z < 1 && Math.abs(v4.x) < 1.1 && Math.abs(v4.y) < 1.2;
+  if (p.until && clock > p.until) { p.until = 0; p.says.textContent = ''; } const c = ctx.camera, top = p.mode === 2 ? (r ? spanOf(r.kind).h + .35 : 1.9) : p.mode === 1 ? 2.05 : 1.98; v4.set(p.x, p.y + top, p.z).project(c); const near = p.rank < NAMES && p.d < (net.ghost(p) ? 220 : p.until ? 75 : 55) && v4.z < 1 && Math.abs(v4.x) < 1.1 && Math.abs(v4.y) < 1.2;
   if (near && clock > p.look0) { p.look0 = clock + 250; p.seen = clearTo(p.x, p.y + top, p.z); } const on = near && p.seen; if (p.tag.hidden === on) p.tag.hidden = !on; if (on) p.tag.style.transform = `translate(${((v4.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v4.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
 }
 export function clearTo(x: number, y: number, z: number) { const e = ctx.camera.position, n = Math.ceil(Math.hypot(x - e.x, z - e.z) / 1.5); for (let i = 1; i < n; i++) { const k = i / n, X = e.x + (x - e.x) * k, Z = e.z + (z - e.z) * k, b = insideOf(X, Z); if (b >= 0 && W.blds[b].y + W.blds[b].h > e.y + (y - e.y) * k) return false; } return true; }

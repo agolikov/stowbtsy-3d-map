@@ -59,6 +59,8 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 - **Alone**: any season, hour and weather, or the real ones (key T). This is also what happens when no server answers, so `dist/` can be put on any static host.
 - **Together**: names over heads, messages heard within 40 m (Enter), cars anyone can take, one real weather for all. The cover says how many are in town.
 
+- **Races** (key K): three circuits, 2.3 km × 3, 5.5 km × 2 and 10.4 km, and two sprints, 4.5 and 6.2 km, along the real streets. Alone against three rivals or none, or with up to seven friends in the same car: one calls, the others press Join (Y). Best times stay in the browser.
+
 The server keeps everything in memory: no accounts, no database, no log of messages. Traffic and passers-by are each visitor's own.
 
 Against robots: only pages of the same address may connect, a small sum to solve before entering, limits per address and per person, checked positions,

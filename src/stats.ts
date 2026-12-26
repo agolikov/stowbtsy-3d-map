@@ -6,6 +6,7 @@ export const count = {
   start: (m: string, language: string, together: boolean, touch: boolean) => { mode = m; send('town_start', { mode: m, language, together, touch }); },
   /** Told when more people are in town than this visitor has seen so far; the largest number of a day is its peak. */
   online: (n: number) => { here = n; if (n > most) { most = n; send('town_online', { online: n }); } },
+  race: (track: string, racers: number, car: string) => send('town_race', { track, racers, car }),
   photo: (id: string) => send('town_photo', { photo: id }),
 };
 export function startStats() {

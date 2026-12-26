@@ -1,14 +1,16 @@
 /** The shared town: who is in it, where they are, what they say. It knows nothing of the host it runs on (see node.ts and worker.ts). */
-import { ALLKINDS, asLook } from '../src/look.ts';
+import { ALLKINDS, CARKINDS, asLook } from '../src/look.ts';
 import type { Look } from '../src/look.ts';
 import { METEO, chosen, readMeteo, seasonOf } from '../src/wx.ts';
 import type { Wx } from '../src/wx.ts';
 import { leading } from '../src/pow.ts';
+import { COUNTDOWN, RACERS, fastest, trackOf } from '../src/tracks.ts';
 
 export interface Wire { send(s: string): void; close(code: number, why: string): void }
 export interface Options { cap?: number; sitekey?: string; secret?: string; log?: (s: string) => void }
 interface RideS { id: string; kind: string; tint: number[]; x: number; y: number; z: number; h: number; by: number | null; at: number }
-export interface Peer { id: number; ip: string; land: string; wire: Wire; in: boolean; name: string; look: Look; s: number[]; at: number; knots: [number, number[]][]; stale: boolean; drives: RideS | null; seen: number; moved: number; ask: string; tokens: number; tokT: number; says: number; sayT: number; jumps: number; jumpT: number; bad: number; since: number; waved: Map<number, number> }
+interface RaceS { id: number; host: number; track: string; car: string; on: boolean; at: number; first: number; who: Map<number, number> }
+export interface Peer { id: number; ip: string; land: string; wire: Wire; in: boolean; name: string; look: Look; s: number[]; at: number; knots: [number, number[]][]; stale: boolean; drives: RideS | null; race: RaceS | null; seen: number; moved: number; ask: string; tokens: number; tokT: number; says: number; sayT: number; jumps: number; jumpT: number; bad: number; since: number; waved: Map<number, number> }
 
 /** Within sight movements are passed on as they come; of the rest of the town one position every two seconds is enough, for the map. */
 const SIGHT = 500, TICK = 100, MAP = 2000, MINE = /^f(\d+)_[\d.]{1,12}$/;
@@ -18,7 +20,7 @@ const clean = (v: unknown, n: number) => typeof v === 'string' ? [...v.normalize
 const random = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export class Room {
-  peers = new Map<number, Peer>(); rides = new Map<string, RideS>(); wx: Wx | null = null; private o: Options; private next = 1; private timer = false; private due = 0; private mapAt = 0; private wxAt = 0; private doors = new Map<string, number[]>();
+  peers = new Map<number, Peer>(); rides = new Map<string, RideS>(); races = new Map<number, RaceS>(); private raceNo = 1; wx: Wx | null = null; private o: Options; private next = 1; private timer = false; private due = 0; private mapAt = 0; private wxAt = 0; private doors = new Map<string, number[]>();
   constructor(o: Options = {}) { this.o = o; }
   get online() { let n = 0; for (const p of this.peers.values()) if (p.in) n++; return n; }
   get cap() { return this.o.cap ?? 250; }
@@ -27,10 +29,10 @@ export class Room {
   open(wire: Wire, ip: string, land = ''): Peer | null {
     const now = Date.now(), knocks = (this.doors.get(ip) ?? []).filter(t => now - t < 60e3); knocks.push(now); this.doors.set(ip, knocks); if (this.doors.size > 5000) for (const [k, v] of this.doors) if (now - v[v.length - 1] > 60e3) this.doors.delete(k);
     let same = 0, waiting = 0; for (const p of this.peers.values()) { if (p.ip === ip) same++; if (!p.in) waiting++; } if (knocks.length > 25 || same >= 6 || waiting > 200) { wire.close(4008, 'often'); return null; }
-    const p: Peer = { id: this.next++, ip, land: /^[A-Z]{2}$/.test(land) && land !== 'XX' ? land : '', wire, in: false, name: '', look: asLook(null), s: [0, 0, 0, 0, 0, 0, 0], at: now, knots: [], stale: false, drives: null, seen: now, moved: now, ask: random(), tokens: 40, tokT: now, says: 3, sayT: now, jumps: 5, jumpT: now, bad: 0, since: now, waved: new Map() }; this.peers.set(p.id, p);
+    const p: Peer = { id: this.next++, ip, land: /^[A-Z]{2}$/.test(land) && land !== 'XX' ? land : '', wire, in: false, name: '', look: asLook(null), s: [0, 0, 0, 0, 0, 0, 0], at: now, knots: [], stale: false, drives: null, race: null, seen: now, moved: now, ask: random(), tokens: 40, tokT: now, says: 3, sayT: now, jumps: 5, jumpT: now, bad: 0, since: now, waved: new Map() }; this.peers.set(p.id, p);
     this.to(p, { t: 'ask', c: p.ask, bits: BITS, key: this.o.sitekey && this.o.secret ? this.o.sitekey : '' }); this.sweep(); return p;
   }
-  close(p: Peer) { if (!this.peers.delete(p.id) || !p.in) return; if (p.drives) { p.drives.by = null; p.drives = null; } if (this.rides.delete('u' + p.id)) this.all({ t: 'unride', id: 'u' + p.id }); this.all({ t: 'bye', id: p.id }); }
+  close(p: Peer) { if (!this.peers.delete(p.id) || !p.in) return; if (p.drives) { p.drives.by = null; p.drives = null; } this.unrace(p); if (this.rides.delete('u' + p.id)) this.all({ t: 'unride', id: 'u' + p.id }); this.all({ t: 'bye', id: p.id }); }
   private kick(p: Peer, code: number, why: string) { this.o.log?.(`closed ${p.id}: ${why}`); try { p.wire.close(code, why); } catch { /* already gone */ } this.close(p); }
   private to(p: Peer, m: unknown) { try { p.wire.send(JSON.stringify(m)); } catch { /* the host will tell us it closed */ } }
   private all(m: unknown, but?: Peer) { const s = JSON.stringify(m); for (const p of this.peers.values()) if (p.in && p !== but) try { p.wire.send(s); } catch { /* the host will tell */ } }
@@ -42,14 +44,14 @@ export class Room {
     const now = Date.now(); if (!this.peers.has(p.id)) return; if (typeof raw !== 'string' || raw.length > 2600) { this.kick(p, 4009, 'size'); return; } p.tokens = Math.min(40, p.tokens + (now - p.tokT) * .02); p.tokT = now; if (--p.tokens < 0) { if (++p.bad > 60) this.kick(p, 4008, 'often'); return; }
     let m: any; try { m = JSON.parse(raw); } catch { this.kick(p, 4007, 'nonsense'); return; } if (!m || typeof m !== 'object') { this.kick(p, 4007, 'nonsense'); return; } p.seen = now;
     if (!p.in) { if (m.t === 'hi') await this.enter(p, m); else this.kick(p, 4007, 'nonsense'); return; } if (raw.length > 1024) { this.kick(p, 4009, 'size'); return; }
-    if (Array.isArray(m)) this.moved(p, Array.isArray(m[0]) ? m : [[0, ...m]], now); else if (m.t === 'say') this.said(p, m, now); else if (m.t === 'wave') this.wave(p, m.to, now); else if (m.t === 'ride') this.ride(p, m, now); else if (m.t === 'act') this.act(p, m); else if (m.t === 'look') { p.look = asLook(m.look); this.all({ t: 'look', id: p.id, look: p.look }, p); }
+    if (Array.isArray(m)) this.moved(p, Array.isArray(m[0]) ? m : [[0, ...m]], now); else if (m.t === 'say') this.said(p, m, now); else if (m.t === 'wave') this.wave(p, m.to, now); else if (m.t === 'ride') this.ride(p, m, now); else if (m.t === 'act') this.act(p, m); else if (m.t === 'race') this.race(p, m, now); else if (m.t === 'look') { p.look = asLook(m.look); this.all({ t: 'look', id: p.id, look: p.look }, p); }
   }
   private async enter(p: Peer, m: any) {
     if (!p.ask) return; const c = p.ask; p.ask = ''; if (typeof m.n !== 'number' || !Number.isSafeInteger(m.n) || leading(c + ':' + m.n) < BITS) { this.kick(p, 4003, 'robot'); return; }
     if (this.o.sitekey && this.o.secret && !await this.human(m.key, p.ip)) { this.kick(p, 4003, 'robot'); return; } if (!this.peers.has(p.id)) return; if (this.online >= this.cap) { this.kick(p, 4001, 'full'); return; }
     let name = clean(m.name, 20) || 'Госць ' + p.id; const taken = new Set([...this.peers.values()].filter(q => q.in).map(q => q.name.toLowerCase())); if (taken.has(name.toLowerCase())) for (let i = 2; ; i++) { const n = [...name].slice(0, 17).join('') + ' ' + i; if (!taken.has(n.toLowerCase())) { name = n; break; } }
     p.name = name; p.look = asLook(m.look); this.place(p, m.s); await this.weather(); if (!this.peers.has(p.id)) return; p.in = true; p.moved = Date.now();
-    this.to(p, { t: 'in', id: p.id, name, land: p.land, now: Date.now(), wx: this.wx, people: [...this.peers.values()].filter(q => q.in && q !== p).map(q => this.card(q)), rides: [...this.rides.values()].map(r => this.rideOut(r)) }); this.all({ t: 'new', p: this.card(p) }, p);
+    this.to(p, { t: 'in', id: p.id, name, land: p.land, now: Date.now(), wx: this.wx, people: [...this.peers.values()].filter(q => q.in && q !== p).map(q => this.card(q)), rides: [...this.rides.values()].map(r => this.rideOut(r)), races: [...this.races.values()].map(r => this.raceOut(r)) }); this.all({ t: 'new', p: this.card(p) }, p);
   }
   private async human(key: unknown, ip: string) { if (typeof key !== 'string' || !key || key.length > 2048) return false; const f = new FormData(); f.append('secret', this.o.secret!); f.append('response', key); if (ip) f.append('remoteip', ip); try { const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: f, signal: AbortSignal.timeout(8000) }); return ((await r.json()) as { success?: boolean }).success === true; } catch { return false; } }
   private card(p: Peer) { return { id: p.id, name: p.name, land: p.land, look: p.look, s: p.s }; }
@@ -91,9 +93,25 @@ export class Room {
     const r: RideS = { id: m.id, kind: old?.id[0] === 'u' ? m.kind : old?.kind ?? m.kind, tint: tint.map((v: number | null) => Math.round(v! * 100) / 100), x: x!, y: y!, z: z!, h: h!, by: m.by ? p.id : null, at: now }; this.rides.delete(r.id); this.rides.set(r.id, r); if (m.by) p.drives = r; this.all({ t: 'ride', r: this.rideOut(r) }, p);
     if (this.rides.size > 240) for (const q of this.rides.values()) if (q.by === null) { this.rides.delete(q.id); this.all({ t: 'unride', id: q.id }); break; }
   }
+  private raceOut(r: RaceS) { return { id: r.id, host: r.host, track: r.track, car: r.car, on: r.on, at: r.at, who: [...r.who] }; }
+  private tellRace(r: RaceS) { this.all({ t: 'race', r: this.raceOut(r) }); }
+  /** Races: somebody calls one, others join, the host starts it, and each tells the own time at the finish. The town hears of every change; what goes on in between is seen from the movements. */
+  private race(p: Peer, m: any, now: number) {
+    const r = p.race, t = trackOf(m.track), okay = !!t && CARKINDS.includes(m.car);
+    if (m.do === 'open') { if (!okay || this.races.size >= 60) { p.bad++; return; } this.unrace(p); const n: RaceS = { id: this.raceNo++, host: p.id, track: t!.id, car: m.car, on: false, at: 0, first: 0, who: new Map([[p.id, 0]]) }; this.races.set(n.id, n); p.race = n; this.tellRace(n); }
+    else if (m.do === 'join') { const n = typeof m.id === 'number' ? this.races.get(m.id) : undefined; if (!n || n === r) return; if (n.on || n.who.size >= RACERS) { this.to(p, { t: 'race', r: this.raceOut(n) }); return; } this.unrace(p); n.who.set(p.id, 0); p.race = n; this.tellRace(n); }
+    else if (m.do === 'leave') this.unrace(p);
+    else if (!r) return;
+    else if (m.do === 'set') { if (r.host !== p.id || r.on || !okay) return; r.track = t!.id; r.car = m.car; this.tellRace(r); }
+    else if (m.do === 'go') { if (r.host !== p.id || r.on) return; r.on = true; r.at = now + COUNTDOWN; r.first = 0; for (const id of r.who.keys()) r.who.set(id, 0); this.tellRace(r); }
+    else if (m.do === 'done') { const ms = num(m.ms, 0, 36e5); if (!r.on || r.who.get(p.id) !== 0 || ms === null) return; if (ms < fastest(trackOf(r.track)!) || Math.abs(now - r.at - ms) > 5000) { p.bad++; return; } r.who.set(p.id, Math.round(ms)); r.first ||= now; this.settled(r); this.tellRace(r); }
+  }
+  /** Once everybody has come in the same people can start again. */
+  private settled(r: RaceS) { if (r.on && [...r.who.values()].every(v => v !== 0)) r.on = false; }
+  private unrace(p: Peer) { const r = p.race; if (!r) return; p.race = null; r.who.delete(p.id); if (!r.who.size) { this.races.delete(r.id); this.all({ t: 'unrace', id: r.id }); return; } if (r.host === p.id) r.host = r.who.keys().next().value!; this.settled(r); this.tellRace(r); }
   private act(p: Peer, m: any) { if (typeof m.r !== 'string' || !this.rides.has(m.r) || (m.side !== 1 && m.side !== -1)) return; this.near(p, SIGHT, { t: 'act', id: p.id, r: m.r, side: m.side, out: !!m.out }); }
   /** Lets go of those who left without a word, and of cars nobody came back for. */
-  private swept = 0; sweep() { const now = Date.now(); if (now - this.swept < 5000) return; this.swept = now; for (const p of [...this.peers.values()]) { if (!p.in && now - p.since > 45e3) this.kick(p, 4003, 'slow'); else if (p.in && now - p.seen > 130e3) this.kick(p, 4000, 'silent'); else if (p.in && now - p.moved > IDLE) this.kick(p, 4002, 'idle'); } for (const r of [...this.rides.values()]) if (r.by === null && r.id[0] !== 'u' && now - r.at > 20 * 60e3) { this.rides.delete(r.id); this.all({ t: 'unride', id: r.id }); } if (now - this.wxAt > 10 * 60e3) void this.weather().then(() => this.all({ t: 'wx', wx: this.wx, now: Date.now() })); }
+  private swept = 0; sweep() { const now = Date.now(); if (now - this.swept < 5000) return; this.swept = now; for (const p of [...this.peers.values()]) { if (!p.in && now - p.since > 45e3) this.kick(p, 4003, 'slow'); else if (p.in && now - p.seen > 130e3) this.kick(p, 4000, 'silent'); else if (p.in && now - p.moved > IDLE) this.kick(p, 4002, 'idle'); } for (const r of [...this.rides.values()]) if (r.by === null && r.id[0] !== 'u' && now - r.at > 20 * 60e3) { this.rides.delete(r.id); this.all({ t: 'unride', id: r.id }); } for (const r of this.races.values()) if (r.on && (r.first && now - r.first > 90e3 || now - r.at > 25 * 60e3)) { for (const [id, v] of r.who) if (!v) r.who.set(id, -1); r.on = false; this.tellRace(r); } if (now - this.wxAt > 10 * 60e3) void this.weather().then(() => this.all({ t: 'wx', wx: this.wx, now: Date.now() })); }
   /** One weather for everybody, asked for at most every ten minutes and only while somebody is here. */
   async weather() { const now = Date.now(); if (this.wx && now - this.wxAt < 10 * 60e3) return; this.wxAt = now; try { const r = await fetch(METEO, { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error(String(r.status)); this.wx = readMeteo(await r.json(), now); } catch { this.wx ??= { ...chosen('partly', seasonOf(now)), depth: 0 }; this.wxAt = now - 9 * 60e3; } }
 }

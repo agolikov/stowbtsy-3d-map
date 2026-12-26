@@ -114,6 +114,8 @@ function index() {
   for (const [s, , q] of W.fence) if (s < 8) for (let i = 0; i + 3 < q.length; i += 2) addWall(q[i] / 100, q[i + 1] / 100, q[i + 2] / 100, q[i + 3] / 100, -999);
   W.parked = W.parked.filter(c => !CLEAR.some(q => within(q, c[0], c[1])));
   for (const [x, z, a] of W.parked) parkTrunks.push([-1.15, 1.15].map(d => addTrunk(x + Math.cos(a) * d, z + Math.sin(a) * d, .85)));
+  // a low road bridge whose bank could not be raised for the water beside it comes down to the road at that end, instead of standing over it as a step
+  for (const d of W.decks) if (d.k === 'road') { const p = d.pts, n = p.length / 3; for (const e of [0, n - 1]) { const g = heightAt(p[e * 3], p[e * 3 + 2]) + .1, gap = p[e * 3 + 1] - g; if (gap < .2 || gap > 1.5) continue; let l = 0; for (let j = 0; j < n; j++) { const i = e ? n - 1 - j : j, q = e ? i + 1 : i - 1; if (j) l += Math.hypot(p[i * 3] - p[q * 3], p[i * 3 + 2] - p[q * 3 + 2]); p[i * 3 + 1] = Math.min(p[i * 3 + 1], g + l * .085); } } }
   for (const d of W.decks) { let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (let i = 0; i < d.pts.length; i += 3) { a = Math.min(a, d.pts[i]); c = Math.max(c, d.pts[i]); b = Math.min(b, d.pts[i + 2]); e = Math.max(e, d.pts[i + 2]); } (d as any).box = [a - d.hw, b - d.hw, c + d.hw, e + d.hw]; }
 }
 export interface Near { way: Way; wi: number; k: number; d: number; t: number; x: number; z: number; ux: number; uz: number }

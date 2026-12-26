@@ -21,7 +21,7 @@ COPY package.json ./
 COPY --from=build /out/node_modules node_modules
 COPY --from=build /app/dist dist
 COPY server/node.ts server/room.ts server/
-COPY src/look.ts src/wx.ts src/pow.ts src/
+COPY src/look.ts src/wx.ts src/pow.ts src/tracks.ts src/
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
