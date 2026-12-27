@@ -14,6 +14,7 @@ import { composer, lens, makePost, makeStage, perf, render, resize, setFade, set
 import { Mode, act, ask, atHand, buildPlayer, dress, drawMine, engine, events, getIn, getOn, getOut, jump, lend, me, left, look, move, ownCar, place, show, swapCar, switchTo, toStreet, grab, letDown } from './player';
 import { drop, flow, rides } from './rides';
 import { drive, plainPad, startWheel, wheel, wheelMenu } from './wheel';
+import { Window, padWindow, pressed } from './padmenu';
 import { parked } from './fleet';
 import { BIKECS, BIKEKINDS, CARCS, CARKINDS, COATS, asLook } from './look';
 import { drawAuto, drawCycle, drawWalker } from './portrait';
@@ -129,12 +130,17 @@ canvas.addEventListener('pointerdown', e => { if (state === 'land') { skip(); re
 canvas.addEventListener('pointermove', e => { if (state !== 'play') return; if (e.pointerId === stickId) { const x = (e.clientX - dx0) / 52, y = (e.clientY - dy0) / 52, l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = -y / l; $('#stick i').style.transform = `translate(${stick.x * 38}px,${-stick.y * 38}px)`; } else if (locked || e.pointerId === drag) { const k = (e.pointerType === 'touch' ? .0052 : .0021) * sens; lookX += e.movementX * k; lookY -= e.movementY * k; } });
 const lift = (e: PointerEvent) => { if (e.pointerId === stickId) { stickId = -1; stick.x = stick.y = 0; $('#stick i').style.transform = ''; } if (e.pointerId === drag) drag = -1; }; canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 all('[data-pad]').forEach(b => { const k = b.dataset.pad!; b.addEventListener('pointerdown', () => { if (k === 'use') use(); else if (k === 'say') setTimeout(write); else if (k === 'run') { pad.run = !pad.run; b.classList.toggle('on', pad.run); } else { pad.brake = true; b.classList.add('on'); if (me.mode === 'foot') jump(); } }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { if (k === 'brake') { pad.brake = false; b.classList.remove('on'); } }); });
-const was: Record<number, boolean> = {};
-function hands(dt: number) {
+function hands(dt: number, pads = true) {
   const k = (...c: string[]) => c.some(x => down.has(x)) ? 1 : 0; let x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + stick.x, y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') + stick.y, run = !!k('ShiftLeft', 'ShiftRight') || pad.run, brake = !!k('Space') || pad.brake;
   drive(); const own = wheel.on && Math.abs(x) < .05 && me.mode !== 'foot'; ask.turn = own ? wheel.turn : null; if (own) { x = wheel.turn; y += wheel.brake > .02 ? -wheel.brake : wheel.gas; }
-  const g = plainPad(); if (g) { const dz = (v: number) => Math.abs(v) < .14 ? 0 : v; x += dz(g.axes[0] ?? 0); if (me.mode === 'foot') y -= dz(g.axes[1] ?? 0); else y += (g.buttons[7]?.value ?? 0) - (g.buttons[6]?.value ?? 0) - dz(g.axes[1] ?? 0) * +(me.mode === 'bike'); lookX += dz(g.axes[2] ?? 0) * dt * 2.6 * sens; lookY -= dz(g.axes[3] ?? 0) * dt * 1.7 * sens; run ||= !!g.buttons[1]?.pressed || !!g.buttons[10]?.pressed; brake ||= !!g.buttons[0]?.pressed && me.mode !== 'foot'; const hit = (i: number, f: () => void) => { const p = !!g.buttons[i]?.pressed; if (p && !was[i]) f(); was[i] = p; }; hit(0, jump); hit(2, use); hit(3, () => change(me.mode === 'foot' ? 'bike' : me.mode === 'bike' ? 'car' : 'foot')); hit(4, view); hit(5, ring); hit(8, () => open('map')); hit(9, () => open('menu')); }
+  const g = pads ? plainPad() : null; if (g) { const dz = (v: number) => Math.abs(v) < .14 ? 0 : v; x += dz(g.axes[0] ?? 0); if (me.mode === 'foot') y -= dz(g.axes[1] ?? 0); else y += (g.buttons[7]?.value ?? 0) - (g.buttons[6]?.value ?? 0) - dz(g.axes[1] ?? 0) * +(me.mode === 'bike'); lookX += dz(g.axes[2] ?? 0) * dt * 2.6 * sens; lookY -= dz(g.axes[3] ?? 0) * dt * 1.7 * sens; run ||= !!g.buttons[1]?.pressed || !!g.buttons[10]?.pressed; brake ||= !!g.buttons[0]?.pressed && me.mode !== 'foot'; const hit = (i: number, f: () => void) => { if (pressed(g, i)) f(); }; pressed(g, 1); hit(0, jump); hit(2, use); hit(3, () => change(me.mode === 'foot' ? 'bike' : me.mode === 'bike' ? 'car' : 'foot')); hit(4, view); hit(5, ring); hit(8, () => open('map')); hit(9, () => open('menu')); }
   ask.x = clamp(x, -1, 1); ask.y = clamp(y, -1, 1); ask.run = run; ask.brake = brake; ask.lookX = lookX; ask.lookY = lookY; lookX = lookY = 0;
+}
+/** The window in front, for the gamepad: what B does there and what the sticks move. */
+function windowNow(): Window | null {
+  if (photos.open) return { root: $('#photo'), back: closePhoto, side: turn }; if (!$('#fail').hidden) return null; if (state === 'cover') return { root: $('#cover'), back: () => {} };
+  if (state === 'map') return { root: $('#map'), back: resume, move: (x, y, z) => { v.k = clamp(v.k * Math.exp(z * 1.6), .1, 4); v.x += x * 620 / v.k; v.z += y * 620 / v.k; again(); } }; if (state === 'menu' || state === 'tours' || state === 'races') return { root: $('#' + state), back: resume };
+  if (state !== 'play') return null; if (!$('#skyp').hidden) return { root: $('#skyp'), back: () => weather(false) }; if (!$('#finish').hidden) return { root: $('#finish'), back: () => $('#finish [data-race=quit]').click(), menu: () => open('menu') }; return null;
 }
 wheel.hit = k => { if (k === 'use') use(); else if (k === 'view') view(); else ring(); }; startWheel(store, n => note(tr('whFound', n)));
 // ── what can be done
@@ -240,10 +246,10 @@ Object.assign(G2.host, { get: store.get, set: store.set, tell, note, metres, tou
 // ── the clock
 let last = 0, auto = false; const prof = { traffic: 0, stream: 0, glass: 0, render: 0, n: 0 };
 function loop(t: number) {
-  requestAnimationFrame(loop); const raw = Math.min(.25, (t - last) / 1000 || .016); last = t; if (state === 'map' || state === 'menu' || state === 'tours' || state === 'races' || document.hidden) return; const dt = Math.min(raw, .05); U.time.value += dt; frame++;
+  requestAnimationFrame(loop); const raw = Math.min(.25, (t - last) / 1000 || .016); last = t; const front = document.hidden ? null : windowNow(); if (front) padWindow(front, raw); else if (state === 'land') { const g = plainPad(); if (g && [0, 1, 9].map(i => pressed(g, i)).some(Boolean)) skip(); } if (state === 'map' || state === 'menu' || state === 'tours' || state === 'races' || document.hidden) return; const dt = Math.min(raw, .05); U.time.value += dt; frame++;
   if (state === 'cover') { fly(dt); updateTraffic(dt); stream(1); }
   else {
-    if (state === 'play') { if (photos.open) { ask.x = ask.y = 0; ask.turn = null; ask.run = false; ask.brake = me.mode !== 'foot'; lookX = lookY = 0; } else { hands(raw); if (auto && R.run?.ms! >= 0 && !R.run!.done) R.pilot(); R.hold(); } for (let r = Math.min(raw, .12); r > 1e-5; r -= 1 / 60) { move(Math.min(r, 1 / 60)); ask.lookX = ask.lookY = 0; } G2.step(raw); } const t0 = performance.now(); show(raw); if (state === 'play') rollBalls(raw, me); updateTraffic(raw, frame % 2 === 0 || !ctx.low); const t1 = performance.now(); prof.traffic += t1 - t0;
+    if (state === 'play') { if (photos.open) { ask.x = ask.y = 0; ask.turn = null; ask.run = false; ask.brake = me.mode !== 'foot'; lookX = lookY = 0; } else { hands(raw, !front); if (auto && R.run?.ms! >= 0 && !R.run!.done) R.pilot(); R.hold(); } for (let r = Math.min(raw, .12); r > 1e-5; r -= 1 / 60) { move(Math.min(r, 1 / 60)); ask.lookX = ask.lookY = 0; } G2.step(raw); } const t0 = performance.now(); show(raw); if (state === 'play') rollBalls(raw, me); updateTraffic(raw, frame % 2 === 0 || !ctx.low); const t1 = performance.now(); prof.traffic += t1 - t0;
     if (state === 'land') falling(raw);
     stream(1, state === 'land' ? goal : undefined); const t2 = performance.now(); prof.stream += t2 - t1; if (state === 'play') { glass(dt); drawShots(); } prof.glass += performance.now() - t2;
     carRadio(); snd.hear(dt, { mode: me.mode, engine: engine(), v: me.v, rev: me.rev, gear: me.gear, inside: me.first && me.mode === 'car', gas: ask.y > 0, surface: me.surface, pedal: ask.y > 0, train: passing.d, freight: passing.freight, trees: 1, height: ctx.camera.position.y - me.y, rain: air.rain, wind: Math.hypot(...air.wind as [number, number]), birds: (1 - air.dark) * (air.season === 'winter' ? .25 : 1) * (1 - air.rain * .8), dark: air.dark, season: air.season });

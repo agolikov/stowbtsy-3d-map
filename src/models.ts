@@ -55,6 +55,10 @@ export const BIKE = { wr: .335, wb: 1.06, px: .76, py: .75 };
 export type BikeStyle = 'town' | 'basket' | 'mtb' | 'road' | 'moto'; export const BIKES: BikeStyle[] = ['town', 'basket', 'mtb', 'road', 'moto'];
 /** Wheels, wheelbase and the place where the bars turn; a motorcycle is longer. */
 export const geoOf = (style: string) => style === 'moto' ? MOTO : BIKE;
+/** How far the front wheel can be turned at this speed: one curve from standing still to the top, so that no speed parts two ways of riding. */
+export const sharpest = (style: string, v: number) => { const [grip, slow] = style === 'moto' ? [7.6, 16] : [4.4, 7]; return Math.atan(grip * geoOf(style).wb / (v * v + slow)); };
+/** How far the handlebars are seen to turn. The true angle all but vanishes with speed, so it is shown larger there and smaller at a walk; always into the bend. */
+export const barTurn = (style: string, v: number, steer: number) => Math.max(-1, Math.min(1, steer / sharpest(style, v))) * (.12 + .28 / (1 + (v / 5) ** 2));
 /** Where the fists go: the middle of the grip and the turn of the bar there. */
 export const GRIP: Record<BikeStyle, [number, number, number, number]> = { town: [-.235, .3185, .283, 1.33], basket: [-.235, .3185, .283, 1.33], mtb: [-.035, .262, .3, .16], road: [.075, .262, .2, 1.45], moto: [-.2, .2585, .351, .66] };
 export function bikeWheel(style: BikeStyle = 'town') {

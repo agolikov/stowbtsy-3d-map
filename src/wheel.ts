@@ -21,7 +21,9 @@ const first = new Map<string, number>(), woke = new Set<string>();
 /** The wheel in use, if there is one: a device known as such, or one the player has set up as such. */
 export const wheelPad = () => pads().find(g => g.id === chosen) ?? pads().find(g => isWheel(g) || !!all[g.id]?.left) ?? null;
 /** The ordinary gamepad, if there is one. */
-export const plainPad = () => { const w = wheelPad(); return pads().find(g => g !== w) ?? null; };
+export const plainPad = () => { const w = wheelPad(), a = pads().filter(g => g !== w); return a.find(g => g.mapping === 'standard') ?? a[0] ?? null; };
+/** A wheel is being taught in the menu: its buttons are answers now. */
+export const settingUp = () => step >= 0;
 /** Before it is set up, the first axis steers and the pedals are where Logitech and the Xbox layout have them. */
 function setupOf(g: Gamepad): Setup {
   const s = all[g.id]; if (s?.left) return s; const steer = { left: { axis: 0, rest: 0, full: -1 }, right: { axis: 0, rest: 0, full: 1 } };

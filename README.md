@@ -61,6 +61,7 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 
 - **Pull-ups**: three bars beside the pitch of School No. 2. E to hang, W or Space to pull up; the arms tire, and the best number stays in the browser. The others in town see it.
 - **Races** (key K): three circuits, 2.3 km × 3, 5.5 km × 2 and 10.4 km, and two sprints, 4.5 and 6.2 km, along the real streets. Alone, against one, two or three rivals of the town, or with up to three friends in the same car: one calls, the others press Join (Y). A race runs apart from the town: those riding around neither see nor hear it. Unseen walls keep the car on the track; they can be switched off. Best times stay in the browser.
+- **Gamepad**: the left stick and the triggers drive, the menu button opens the menu. In every window A chooses, B or the menu button goes back, the cross or the stick moves. On the map the right stick moves it and the triggers zoom.
 - **Steering wheel**: plug it in, press any button on it so that the browser sees it, and set it up in the menu. It was tried only with an imitated wheel so far.
 
 The server keeps everything in memory: no accounts, no database, no log of messages. Traffic and passers-by are each visitor's own.

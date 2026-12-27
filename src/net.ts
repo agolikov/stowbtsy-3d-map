@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ctx, damp, hex, wrap } from './core';
 import { W, groundAt, insideOf } from './world';
-import { BikeStyle, geoOf } from './models';
+import { BikeStyle, barTurn, geoOf } from './models';
 import { LIFT, barNear, feetAt, hangPose } from './pullups';
 import { Mode, act, crowd, me, motoPose, riderPose, switchTo, walkPose } from './player';
 import { ACT, Act, Ride, beginAct, drop, flow, newRide, playAct, rest, rides, settle, standAt, unpark } from './rides';
@@ -142,7 +142,7 @@ export function drawPeers(dt: number): Set<string> {
 function body(p: Peer, dt: number) {
   if (p.mode === 0) { const v = Math.abs(p.v); p.step += v * dt / (v > 3.2 ? 1.15 : .74); m4.makeRotationY(-p.h).setPosition(p.x, p.y, p.z); const bar = p.steer > .5 ? barNear(p.x, p.z) : null; if (bar) { drawPerson(hangPose(Math.max(0, Math.min(1, (p.y - feetAt(bar, 0)) / LIFT)), .5), m4, p.garb); return; } drawPerson(p.y > groundAt(p.x, p.z, p.y + .6) + .22 ? { y: .95, tl: .5, sl: .8, tr: -.1, sr: .4, ul: .5, ur: .5 } as ReturnType<typeof walkPose> : walkPose(p.step, v), m4, p.garb); return; }
   if (p.v > .3) p.gear += dt * Math.min(8.2, Math.max(2.4, p.v * 1.15)); const st = p.look.bike as BikeStyle, G = geoOf(st), moto = st === 'moto', w = p.v / G.wb * Math.tan(p.steer); p.lean = damp(p.lean, Math.atan(p.v * w / 9.81), 7, dt); const g = groundAt(p.x + Math.cos(p.h) * G.wb, p.z + Math.sin(p.h) * G.wb, p.y + .6) - p.y;
-  m4.compose(v4.set(p.x, p.y, p.z), q4.setFromEuler(e4.set(p.lean, -p.h, Math.atan2(Math.max(-.5, Math.min(.5, g)), G.wb), 'YZX')), one); drawBike(m4, st, bikeTint(p.look), p.roll, p.steer * 1.25); if (moto) { drawPerson(motoPose(p.v), m4.multiply(mt4), p.garb); return; } const P = riderPose(p.gear, p.v); if (st !== 'town' && st !== 'basket') { P.lean = st === 'road' ? .62 : .46; P.ul = P.ur = st === 'road' ? 1.2 : 1.12; P.fl = P.fr = .12; P.out = st === 'mtb' ? .2 : .06; } drawPerson(P, m4, p.garb);
+  m4.compose(v4.set(p.x, p.y, p.z), q4.setFromEuler(e4.set(p.lean, -p.h, Math.atan2(Math.max(-.5, Math.min(.5, g)), G.wb), 'YZX')), one); drawBike(m4, st, bikeTint(p.look), p.roll, barTurn(st, p.v, p.steer)); if (moto) { drawPerson(motoPose(p.v), m4.multiply(mt4), p.garb); return; } const P = riderPose(p.gear, p.v); if (st !== 'town' && st !== 'basket') { P.lean = st === 'road' ? .62 : .46; P.ul = P.ur = st === 'road' ? 1.2 : 1.12; P.fl = P.fr = .12; P.out = st === 'mtb' ? .2 : .06; } drawPerson(P, m4, p.garb);
 }
 /** The name over a head, while the person can be seen and is not far. */
 function tag(p: Peer, clock: number, r: Ride | null) {
