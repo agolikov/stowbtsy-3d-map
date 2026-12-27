@@ -60,9 +60,14 @@ export function keepTours(get: string, set: (v: string) => void) { put = set; tr
 const save = () => put(JSON.stringify(kept));
 /** The tour one is led on now; the one left unfinished on an earlier visit is `pending`. */
 export const current = () => on ? TOURS.find(t => t.id === kept.cur) ?? null : null, pending = () => on ? null : TOURS.find(t => t.id === kept.cur) ?? null, titleOf = (t: Tour) => t.n[li()], aboutOf = (t: Tour) => t.t[li()], passed = (t: Tour) => kept.at[t.id] ?? 0, isDone = (t: Tour) => kept.done.includes(t.id), anyProgress = () => !!kept.cur || kept.done.length > 0 || Object.keys(kept.at).length > 0;
-export const target = (): Place | null => { const t = current(); return t && passed(t) < t.stops.length ? placeOf(t.stops[passed(t)]) : null; };
+/** A spot chosen on the map; while it is set, the guide leads there and a tour waits. */
+let dest: Place | null = null; export const chosen = () => dest;
+export function choose(p: Place | null) { dest = p; goal = null; route = null; wait = 0; if (!target()) hide(); }
+/** The way from where one stands to a spot, to be shown before setting off; none when it is out of reach. */
+export const tryOut = (m: Mode, p: { x: number; z: number }, x: number, z: number, h: number) => wayTo(goalOf(m, p), x, z, h);
+export const target = (): Place | null => { if (dest) return dest; const t = current(); return t && passed(t) < t.stops.length ? placeOf(t.stops[passed(t)]) : null; };
 /** Takes up a tour, from its beginning when it was finished; says where to stand and how to go. */
-export function begin(t: Tour) { if (passed(t) >= t.stops.length) kept.at[t.id] = 0; kept.cur = t.id; on = true; goal = null; route = null; save(); return { p: placeOf(t.stops[Math.max(0, passed(t) - 1)]), mode: t.mode }; }
+export function begin(t: Tour) { if (passed(t) >= t.stops.length) kept.at[t.id] = 0; kept.cur = t.id; on = true; dest = null; goal = null; route = null; save(); return { p: placeOf(t.stops[Math.max(0, passed(t) - 1)]), mode: t.mode }; }
 export function leave() { kept.cur = null; on = false; goal = null; route = null; hide(); save(); }
 export function resetTours() { on = false; kept = { cur: null, at: {}, done: [] }; goal = null; route = null; hide(); save(); }
 /** On to the stop after this one; true when that was the last. */

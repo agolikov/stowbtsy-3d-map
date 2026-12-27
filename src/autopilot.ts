@@ -72,10 +72,14 @@ function more(): boolean {
 /** Drops what lies behind and draws the next stretch; the line under the car stays the same. */
 function further() { let far = 0; while (segs.length > 2) { const s = segs[0], c = Math.hypot(s.b[0] - me.x, s.b[1] - me.z), f = (s.b[0] - me.x) * Math.cos(me.h) + (s.b[1] - me.z) * Math.sin(me.h); if (f > -25 || c < 25 || far++ > 60) break; segs.shift(); } more(); }
 
+/** For how long the hands have been off the controls, or below nothing on them: the button that chose the way must not count as the brake. */
+let still = 0;
 export function start(to: { x: number; z: number; name: string } | null = null): boolean {
-  if (!able()) return false; pilot.goal = to; aim = to ? T.goalOf('car', to) : null; shift = held = rest = turnT = jam = crawl = lost = recoil = tries = bias = biasT = backed = 0; free = false; wheel0 = ask.turn ?? 0; visits.clear(); if (!plan()) { pilot.goal = null; aim = null; return false; } pilot.on = true; return true;
+  if (!able()) return false; pilot.goal = to; aim = to ? T.goalOf('car', to) : null; shift = held = rest = turnT = jam = crawl = lost = recoil = tries = bias = biasT = backed = 0; free = false; still = 0; wheel0 = ask.turn ?? 0; visits.clear(); if (!plan()) { pilot.goal = null; aim = null; return false; } pilot.on = true; return true;
 }
 export function stop(why: Why) { if (!pilot.on) return; const n = pilot.goal?.name ?? ''; pilot.on = false; pilot.goal = null; pilot.way = null; aim = null; path = null; said.off(why, n); }
+/** Everything about, seen from the car: ahead, to the right, how it is turned; for the screen inside. */
+export const sight = () => { if (!pilot.on) return []; const C = Math.cos(me.h), S = Math.sin(me.h); return around().map(t => { const x = t.x - me.x, z = t.z - me.z; return { f: x * C + z * S, s: -x * S + z * C, r: t.r, h: t.h === undefined ? null : wrap(t.h - me.h) }; }).filter(t => t.f > -8 && t.f < 45 && Math.abs(t.s) < 11); };
 /** Stands a while, as at a sight of the tour. */
 export const linger = (s: number) => { if (pilot.on) rest = s; };
 /** The tour is over: pulls up and gives the wheel back. */
@@ -105,7 +109,7 @@ const s0 = (t: Thing) => (t.x - me.x) * Math.cos(me.h) + (t.z - me.z) * Math.sin
 export function step(dt: number) {
   if (!pilot.on) return; if (!able()) { stop('out'); return; }
   // the hands: a turn of the wheel or the brake takes over, the pedal only hurries it
-  const real = ask.turn !== null, steer = real ? Math.abs(ask.turn! - wheel0) > .14 : Math.abs(ask.x) > .25, brake = ask.brake || ask.y < -.15, hurry = ask.y > .1; if (!steer && !brake) free = true; else if (free) { stop(brake ? 'braked' : 'turned'); return; }
+  const real = ask.turn !== null, steer = real ? Math.abs(ask.turn! - wheel0) > .14 : Math.abs(ask.x) > .25, brake = ask.brake || ask.y < -.15, hurry = ask.y > .1; if (!steer && !brake) { still += dt; if (still > .3) free = true; } else { still = Math.min(0, still) - dt; if (still < -1) free = true; } if ((steer || brake) && free) { stop(brake ? 'braked' : 'turned'); return; }
   if (rest > 1e8) { steerTo(0); pedal(0); if (Math.abs(me.v) < .3) stop('toured'); return; } if (goalNow() !== plannedFor && !plan()) { stop('stuck'); return; }
   const all = around(); if (turnT > 0) { about(dt, all); return; }
   const P = path!; { let bd = 1e9, b = at; for (let j = Math.max(0, at - 2); j < Math.min(P.x.length, at + 14); j++) { const d = Math.hypot(P.x[j] - me.x, P.z[j] - me.z); if (d < bd) { bd = d; b = j; } } at = b; if (bd > 9) { if (lost++ > 4 || !plan()) { stop('stuck'); return; } return; } if (bd < 2.5) lost = 0; }

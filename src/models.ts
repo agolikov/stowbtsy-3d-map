@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Builder, L, TINT, V3, hex, lerp } from './core';
+import { sheet } from './upholstery';
 import type { Shape } from './cars';
 import { MOTO, motoBars, motoFrame, motoWheel } from './machines';
 
@@ -99,14 +100,14 @@ export function crank() { const B = new Builder(), m: V3 = [.7, .71, .73]; for (
 /** A gloved fist round a bar that runs along z through the origin, with the forearm going to `elbow`. */
 export const wristOf = (el: V3): V3 => [el[0] * .27 - .012, el[1] * .27 + .034, el[2] * .27];
 /** A sleeve one metre long, from its narrow end at the origin down its own y. */
-export function sleeve(r0: number, r1: number, col: V3) { const B = new Builder(), st: [number, number][] = [[-.06, .001], [-.05, r0 * .75], [-.02, r0], [.08, r0], [.5, (r0 + r1) / 2 * 1.03], [1, r1], [1.12, r1 * .7], [1.14, .001]]; B.lathe(0, 0, 0, st.map(([y, r]) => [r, y]), 14, L.cloth, col); return B; }
+export function sleeve(r0: number, r1: number, col: V3) { const B = new Builder(); sheet(B, 44, 18, (u, v) => { const t = -.05 + 1.15 * u, a = v * Math.PI * 2, cap = Math.sqrt(Math.max(0, 1 - Math.max(0, -t / .05, (t - 1) / .1) ** 2)), f = (c: number, w: number) => Math.exp(-(((t - c) / w) ** 2)), r = (r0 + (r1 - r0) * t) * cap * (1 + (.045 * f(.12, .1) + .05 * f(.9, .14) + .015) * Math.sin(t * 62 + 1.6 * Math.sin(a) + .8 * Math.sin(2 * a))); return [Math.cos(a) * r, t, Math.sin(a) * r]; }, L.cloth, col, [0, .5, 0], { away: true, loop: [false, true] }); return B; }
 export function fist(side: number, elbow: V3, sleeve: V3, glove: V3, bare = false) {
   const B = new Builder(), wrist: V3 = [elbow[0] * .27 - .012, elbow[1] * .27 + .034, elbow[2] * .27];
   for (let i = 0; i < 4; i++) { const z = side * (i - 1.4) * .0215, r = [.0112, .0118, .0114, .0098][i], R = .0285; const pts: V3[] = [[-.052, .034, z * .92]]; for (let k = 0; k <= 7; k++) { const a = 2.0 - k / 7 * 3.9; pts.push([Math.cos(a) * R, Math.sin(a) * R * 1.02, z]); } for (let k = 0; k + 1 < pts.length; k++) B.bar(pts[k], pts[k + 1], r * (1 - k * .02), L.cloth, glove, 8, r * (1 - (k + 1) * .02), k === pts.length - 2); B.lathe(-.013, .024, z, [[.001, 0], [r * .9, .003], [r * .95, .009], [.001, .013]], 7, L.cloth, glove); }
   const along = (a: V3, b: V3, st: [number, number, number][], l: number, c: V3) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = d.length(); d.normalize(); const sd = new THREE.Vector3(0, 0, 1).sub(d.clone().multiplyScalar(d.z)).normalize(), up = sd.clone().cross(d).normalize(); if (up.y < 0) up.negate(); const rs = st.map(([t, w, h]) => Array.from({ length: 14 }, (_, i) => { const q = i / 14 * 6.2832, x = Math.cos(q) * w, y = Math.sin(q) * h; return [a[0] + d.x * n * t + sd.x * x + up.x * y, a[1] + d.y * n * t + sd.y * x + up.y * y, a[2] + d.z * n * t + sd.z * x + up.z * y] as V3; })); const f = sd.clone().cross(up).dot(d) < 0; B.skin(rs, l, c, true, true, f); };
   along([-.018, .016, 0], wrist, [[-.12, .04, .014], [.12, .044, .021], [.45, .043, .024], [.8, .035, .025], [1.15, .034, .028]], L.cloth, glove);
   const th: V3[] = [[-.05, .012, -side * .034], [-.03, -.012, -side * .046], [-.004, -.03, -side * .044], [.02, -.026, -side * .036]]; for (let k = 0; k < 3; k++) B.bar(th[k], th[k + 1], .0145 - k * .0015, L.cloth, glove, 8, .013 - k * .0015, k === 2);
-  if (!bare) along(wrist, elbow, [[-.03, .04, .036], [.0, .046, .042], [.06, .043, .039], [.35, .05, .046], [.7, .058, .055], [1, .066, .064]], L.cloth, sleeve); along(wrist, elbow, [[-.035, .043, .039], [.015, .0475, .0435]], L.cloth, sleeve.map(v => v * .6) as V3); return B;
+  if (!bare) along(wrist, elbow, [[-.03, .04, .036], [.0, .046, .042], [.06, .043, .039], [.35, .05, .046], [.7, .058, .055], [1, .066, .064]], L.cloth, sleeve); along(wrist, elbow, bare ? [[-.075, .034, .031], [-.065, .0425, .039], [.05, .0455, .042], [.07, .038, .035]] : [[-.035, .043, .039], [.015, .0475, .0435]], L.cloth, sleeve.map(v => v * .72) as V3); return B;
 }
 
 // ── the train: an electric unit of the suburban kind and a freight wagon
