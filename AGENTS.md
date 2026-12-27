@@ -37,6 +37,7 @@
 - When the messages between page and server change, raise the number in `TOWN` in `worker.ts`: on Cloudflare a town with people in it goes on with its old code after a deploy.
 - `signs.ts` holds the heart by the roundabout and the pillars at the town limits, both made after photographs.
 - `boat.ts` is the river boat Kronon by the way out to the Neman, made after one photograph; it stands on the unnamed memorial of the map, and its size is judged by eye.
+- The mouse is locked to the street while playing. `cursor(true)` in `main.ts` lets it out on purpose (`loose`), `relock` gives it back only when it is not out on purpose; a movement key takes it back after Esc, for a browser refuses that for a second. New panels use `relock`, not `lock`.
 - `padmenu.ts` lets a gamepad walk through the windows. A new window goes into `windowNow()` in `main.ts`, or the gamepad cannot leave it. Buttons are read through `pressed()` everywhere, so that one press does one thing.
 - `sharpest()` and `barTurn()` in `models.ts` are the steering of bicycles and of the motorcycle: one smooth curve over all speeds, handlebars always into the bend. A limit with a corner in it felt like two ways of riding.
 - `audio.ts` makes every sound on the spot. The player's own engine goes through a gain of its own (key J, slider in the menu); keep whatever belongs to it on `eng.bus`.
