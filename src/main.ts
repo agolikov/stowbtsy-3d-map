@@ -11,7 +11,7 @@ import { buildProps, showGrass } from './props';
 import { heardThunder, makeSky, now as air, plantLamps, updateSky } from './sky';
 import { setOwn, shareAir, startAir, tick } from './panel';
 import { composer, lens, makePost, makeStage, perf, render, resize, setFade, setQuality } from './stage';
-import { Mode, act, ask, atHand, buildPlayer, dress, drawMine, engine, events, getIn, getOn, getOut, jump, lend, me, left, look, move, ownCar, place, show, swapCar, switchTo, toStreet, grab, letDown } from './player';
+import { crowd, Mode, act, ask, atHand, buildPlayer, dress, drawMine, engine, events, getIn, getOn, getOut, jump, lend, me, left, look, move, ownCar, place, show, swapCar, switchTo, toStreet, grab, letDown } from './player';
 import { drop, flow, rides } from './rides';
 import { drive, plainPad, startWheel, wheel, wheelMenu } from './wheel';
 import { Window, padWindow, pressed } from './padmenu';
@@ -36,7 +36,7 @@ import * as T from './tours';
 import * as R from './race';
 import * as G2 from './racing';
 import { courseOf } from './course';
-import { TRACKS } from './tracks';
+import { TRACKS, trackOf } from './tracks';
 import { count as mark, startStats } from './stats';
 
 const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector(q) as unknown as T, all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
@@ -267,4 +267,4 @@ function loop(t: number) {
 }
 onLang(() => { volume(); choice(); townLine(); net.changed(); slow = 0; capT = 0; hintT = 0; sayT = 0; if (ready && (state === 'map' || state === 'menu')) { pick = null; list(); } });
 theme(); load().catch(fail); void [composer, resize, wrap, waterAt, groundAt, FAR, greeted];
-if (import.meta.env.DEV) Object.assign(window, { G: { w: world, P, T, updateTraffic, R, lend, G2, courseOf, TRACKS, auto: (v = true) => { auto = v; }, prof, look: (x: number, z: number, d: number, a: number, up = 0) => { me.mode = 'foot'; me.first = true; place(x + Math.cos(a) * d, z + Math.sin(a) * d, a + Math.PI, 'foot'); me.h = Math.atan2(z - me.z, x - me.x); me.pitch = up; show(.016); resetTraffic(); stream(999); }, me, ask, ctx, perf, debug, travel, change, toStreet, down, found, left, rides, atHand, getIn, mine: () => look, net, peers, quit, speak, shareAir, air, setOwn, act: () => act, wear, get W() { return W; }, parked, flow, state: () => state, start: begin, heightAt, stream, render, show, move, lens, car: (car: string) => { wear('car', car); if (me.mode !== 'car') switchTo('car'); else swapCar(); } } });
+if (import.meta.env.DEV) Object.assign(window, { G: { w: world, P, T, updateTraffic, R, lend, G2, courseOf, TRACKS, trackOf, crowd, auto: (v = true) => { auto = v; }, prof, look: (x: number, z: number, d: number, a: number, up = 0) => { me.mode = 'foot'; me.first = true; place(x + Math.cos(a) * d, z + Math.sin(a) * d, a + Math.PI, 'foot'); me.h = Math.atan2(z - me.z, x - me.x); me.pitch = up; show(.016); resetTraffic(); stream(999); }, me, ask, ctx, perf, debug, travel, change, toStreet, down, found, left, rides, atHand, getIn, mine: () => look, net, peers, quit, speak, shareAir, air, setOwn, act: () => act, wear, get W() { return W; }, parked, flow, state: () => state, start: begin, heightAt, stream, render, show, move, lens, car: (car: string) => { wear('car', car); if (me.mode !== 'car') switchTo('car'); else swapCar(); } } });

@@ -13,13 +13,14 @@ import type { Peer } from './net';
 import type { Track } from './tracks';
 import { COUNTDOWN, RACERS } from './tracks';
 import { Course, along, courseOf, heading, idx, paceOf, spotOn } from './course';
+import { Rush, flowOn, rushOf, showRush, weave } from './rush';
 
 /** One race from the grid to the finish: the clock, the checkpoints, the rivals, and what of it stands on the road. The screens are in racing.ts. */
 export interface Foe { no: number; ride: Ride; garb: Garb; s: number; v: number; o: number; lane: number; skill: number; done: number; roll: number }
 /** A friend in the same race; `done` comes from the server, below zero for one who gave up. */
 export interface Mate { peer: Peer | null; id: number; name: string; s: number; done: number }
 export interface Best { ms: number; marks: number[] }
-export interface Run { t: Track; c: Course; kind: string; net: boolean; ms: number; s: number; goal: number; next: number; of: number; marks: number[]; best: Best | null; done: number; over: number; missed: boolean; wrong: number; slot: number; foes: Foe[]; mates: Mate[]; pace: number[]; laps: number[]; /** how far from the middle of the road the unseen walls stand, at every step; null without them */ wall: number[] | null }
+export interface Run { t: Track; c: Course; kind: string; net: boolean; ms: number; s: number; goal: number; next: number; of: number; marks: number[]; best: Best | null; done: number; over: number; missed: boolean; wrong: number; slot: number; foes: Foe[]; mates: Mate[]; pace: number[]; laps: number[]; /** how far from the middle of the road the unseen walls stand, at every step; null without them */ wall: number[] | null; /** the cars on the track besides the racers */ rush: Rush | null }
 export let run: Run | null = null;
 export const on = { tick: (_n: number) => {}, mark: (_ahead: number | null, _lap: number) => {}, missed: () => {}, end: () => {} };
 
@@ -32,9 +33,9 @@ function grid(c: Course, k: number) { const s = c.start - (7 + (k >> 1) * 8.5 + 
 const put = (x: number, y: number, z: number, h: number) => { place(x, z, h, 'car'); me.y = groundAt(x, z, y + 1.2); };
 
 /** Lines everybody up. `many` of the town's own drivers take part, `rivals` is how good they are, 1 to 3; `mates` are the others of a common race, `slot` the own place on the grid. */
-export function line(t: Track, kind: string, best: Best | null, rivals: number, many: number, mates: Mate[] | null, slot: number, walled: boolean) {
+export function line(t: Track, kind: string, best: Best | null, rivals: number, many: number, mates: Mate[] | null, slot: number, walled: boolean, flow = 0) {
   quit(); posts.stop = !walled; const c = courseOf(t), D = driveOf(kind), n = mates ? 0 : clamp(many, 0, RACERS - 1), m = c.gates.length - 1; const own = mates ? slot : n;
-  run = { t, c, kind, net: !!mates, ms: -COUNTDOWN, s: c.start, goal: c.start + (c.loop ? c.n * t.laps : c.end - c.start), next: 1, of: m * t.laps, marks: [], best, done: 0, over: 0, missed: false, wrong: 0, slot: own, foes: [], mates: mates ?? [], pace: paceOf(c, SIDE * D.hold * air.grip * HOLD, STOP * Math.max(1, D.hold) * air.grip * .82, D.top), laps: [], wall: walled ? wallOf(c) : null };
+  run = { t, c, kind, net: !!mates, ms: -COUNTDOWN, s: c.start, goal: c.start + (c.loop ? c.n * t.laps : c.end - c.start), next: 1, of: m * t.laps, marks: [], best, done: 0, over: 0, missed: false, wrong: 0, slot: own, foes: [], mates: mates ?? [], pace: paceOf(c, SIDE * D.hold * air.grip * HOLD, STOP * Math.max(1, D.hold) * air.grip * .82, D.top), laps: [], wall: walled ? wallOf(c) : null, rush: rushOf(t, c, flow) };
   for (let i = 0; i < n; i++) { const g = grid(c, i), id = 'r' + i, ride = newRide({ id, kind, tint: hex(CARCS[(look.carC + 2 + i * 2) % CARCS.length]), x: g.x, y: g.y, z: g.z, h: g.h }); ride.by = 'race'; rides.set(id, ride); settle(ride); run.foes.push({ no: i, ride, garb: garbOf(asLook({ sex: i === 1 ? 'f' : 'm', coat: i * 2 + 1 })), s: g.s, v: 0, o: 0, lane: g.o, skill: [0, .76, .88, .99][rivals] * (1 - i * .025), done: 0, roll: 0 }); }
   const g = grid(c, own); put(g.x, g.y, g.z, g.h); me.v = 0; run.s = g.s; for (const f of run.foes) f.o = side(c, f.ride.x, f.ride.z, f.s); furnish(c);
 }
@@ -62,13 +63,13 @@ export function again() { const r = run; if (!r || r.done || r.ms < 0) return; c
 export function hold() { const r = run; if (!r) return; if (r.ms < 0) { ask.y = 0; ask.brake = true; ask.x = 0; ask.turn = null; } else if (r.done) { const cap = r.c.loop ? 13 : 24; pilot(cap, r.c.loop ? 260 : 130); } }
 /** Drives by itself along the line: after the finish, and in the tests. */
 export function pilot(cap = 1e9, stop = 0) {
-  ask.turn = null; const r = run!, c = r.c, D = driveOf(r.kind), k = ds(c), p = spotOn(c, r.s + (4 + me.v * .55) / k), dx = p.x - me.x, dz = p.z - me.z, turn = wrap(Math.atan2(dz, dx) - me.h), l = Math.hypot(dx, dz), need = Math.atan(2 * D.wb * Math.sin(turn) / Math.max(3, l)), lim = Math.min(.6, SIDE * air.grip * D.hold * D.wb / Math.max(4, me.v * me.v)); ask.x = clamp(need / lim, -1, 1); ask.brake = false;
-  const aside = Math.abs(side(c, me.x, me.z, r.s)); let v = Math.min(cap, r.pace[idx(c, Math.round(r.s + me.v * .15 / k))], Math.sqrt(SIDE * D.hold * air.grip * .8 * Math.max(3, l) / Math.max(.001, 2 * Math.abs(Math.sin(turn)))), aside > 1.5 ? Math.max(7, me.v - (aside - 1.5) * 4) : 1e9); if (stop) v = Math.min(v, Math.sqrt(Math.max(0, 2 * 4 * (stop - (r.s - r.goal) * k)))); if (v < .8) { ask.y = 0; ask.brake = true; } else ask.y = me.v < v - .4 ? 1 : me.v > v + .8 ? -1 : 0;
+  ask.turn = null; const r = run!, c = r.c, D = driveOf(r.kind), k = ds(c), i = idx(c, Math.round(r.s)), h = heading(c, i), off = -(c.lx[i] - c.x[i]) * Math.sin(h) + (c.lz[i] - c.z[i]) * Math.cos(h), room = Math.max(.3, c.w[i] - .8), at = side(c, me.x, me.z, r.s), w = r.rush ? weave(r.rush, c, r.s, at, me.v, 0, -room - off, room - off, STOP * Math.max(1, D.hold) * air.grip, 2.2) : { o: 0, v: 1e9 }, p = spotOn(c, r.s + (4 + me.v * .55) / k, w.o), dx = p.x - me.x, dz = p.z - me.z, turn = wrap(Math.atan2(dz, dx) - me.h), l = Math.hypot(dx, dz), need = Math.atan(2 * D.wb * Math.sin(turn) / Math.max(3, l)), lim = Math.min(.6, SIDE * air.grip * D.hold * D.wb / Math.max(4, me.v * me.v)); ask.x = clamp(need / lim, -1, 1); ask.brake = false;
+  const aside = Math.abs(at - w.o) - (w.o ? 2.5 : 0); let v = Math.min(cap, w.v, r.pace[idx(c, Math.round(r.s + me.v * .15 / k))], Math.sqrt(SIDE * D.hold * air.grip * .8 * Math.max(3, l) / Math.max(.001, 2 * Math.abs(Math.sin(turn)))), aside > 1.5 ? Math.max(7, me.v - (aside - 1.5) * 4) : 1e9); if (stop) v = Math.min(v, Math.sqrt(Math.max(0, 2 * 4 * (stop - (r.s - r.goal) * k)))); if (v < .8) { ask.y = 0; ask.brake = true; } else ask.y = me.v < v - .4 ? 1 : me.v > v + .8 ? -1 : 0;
 }
 
 /** One moment of the race; `ms` is the common clock when friends race, otherwise the time runs only while the game does. */
 export function step(dt: number, ms: number | null) {
-  const r = run; if (!r) return; const c = r.c, k = ds(c), was = r.ms; r.ms = ms ?? r.ms + dt * 1000; for (const n of [3000, 2000, 1000, 0]) if (was < -n && r.ms >= -n) on.tick(n / 1000);
+  const r = run; if (!r) return; const c = r.c, k = ds(c), was = r.ms; r.ms = ms ?? r.ms + dt * 1000; for (const n of [3000, 2000, 1000, 0]) if (was < -n && r.ms >= -n) on.tick(n / 1000); if (r.rush) flowOn(r.rush, dt, r.ms, r.foes.map(f => ({ x: f.ride.x, z: f.ride.z, h: f.ride.h, v: f.v })));
   const lo = markAt(r, r.next - 1), hi = r.done ? r.goal + 90 : markAt(r, r.next); if (r.ms >= 0) keep(r, lo - 20, hi + (r.done ? 0 : 16), dt); const q = along(c, me.x, me.z, lo - 20, hi + (r.done ? 0 : 16)); r.s = q.s;
   if (r.ms >= 0 && !r.done) {
     const g = c.gates[(r.next - 1) % (c.gates.length - 1) + 1], C = Math.cos(g.h), S = Math.sin(g.h), dx = me.x - g.x, dz = me.z - g.z, f = dx * C + dz * S, l = Math.abs(-dx * S + dz * C); const near = r.s > hi - 40;
@@ -90,11 +91,12 @@ function drive(r: Run, f: Foe, dt: number) {
   const others = [{ s: r.s, o: side(c, me.x, me.z, r.s), v: me.v }, ...r.foes.filter(o => o !== f)]; for (const o of others) { const d = (o.s - f.s) * k, a = o.o - f.o; if (d > 0 && d < 8 + Math.max(0, f.v - o.v) * 1.3 && Math.abs(a) < 2.3) { want = o.o + (o.o > .1 ? -2.5 : o.o < -.1 ? 2.5 : f.no % 2 ? 2.5 : -2.5); if (d < 7.5 && Math.abs(a) < 1.9) v = Math.min(v, Math.max(0, o.v - .5)); } else if (Math.abs(d) < 4.6 && Math.abs(a) < 2.15) want = f.o - Math.sign(a || 1) * 2; }
   // never off the asphalt
   const mid = idx(c, Math.round(f.s)), h = heading(c, mid), off = -(c.lx[mid] - c.x[mid]) * Math.sin(h) + (c.lz[mid] - c.z[mid]) * Math.cos(h), edge = Math.max(.3, c.w[mid] - 1.05); want = clamp(want, -edge - off, edge - off);
+  if (r.rush) { const w = weave(r.rush, c, f.s, f.o, f.v, want, -edge - off, edge - off, STOP * Math.max(1, D.hold) * air.grip); want = w.o; v = Math.min(v, w.v); }
   const pull = D.pull * Math.min(D.acc * air.grip, D.pow / Math.max(6, f.v)) * (.9 + f.skill * .1) - .12 - .0009 * f.v * f.v; f.v = Math.max(0, f.v + clamp(v - f.v, -STOP * Math.max(1, D.hold) * air.grip * dt, pull * dt)); const o0 = f.o; f.o += clamp(want - f.o, -1, 1) * Math.min(1, f.v / 6) * 2.6 * dt; f.s += f.v * dt / k; f.roll += f.v * dt;
   if (!f.done && f.s >= r.goal) f.done = Math.round(r.ms); const p = spotOn(c, f.s, f.o), R = f.ride; R.x = p.x; R.z = p.z; R.y = groundAt(p.x, p.z, p.y + 1.2); R.h = p.h + (f.v > 2 ? Math.atan((f.o - o0) / Math.max(.01, f.v * dt)) * .6 : 0); R.steer = damp(R.steer, clamp(Math.atan(c.bend[mid] * D.wb) * 1.2, -.5, .5), 8, dt); R.lean = clamp(f.v * f.v * c.bend[mid] * .0045, -.05, .05); R.braking = v < f.v - 1;
 }
 /** Rivals are solid: told to the player's own bumper after the traffic has begun its list. Friends are not: what one sees of them is half a second old. */
-export function solid() { const r = run; if (!r) return; const eye = ctx.camera.position, a = me.h + me.yaw; for (const f of r.foes) { const R = f.ride, d = Math.hypot(R.x - me.x, R.z - me.z); if (d < 60) goesBy(d, -(R.x - eye.x) * Math.sin(a) + (R.z - eye.z) * Math.cos(a), f.v); if (d > 14) continue; const p = spanOf(R.kind), C = Math.cos(R.h), S = Math.sin(R.h), v = f.v * Math.cos(R.h - me.h); for (const o of [p.x0 + .9, (p.x0 + p.x1) / 2, p.x1 - .9]) crowd.push([R.x + C * o, R.z + S * o, p.w / 2 - .15, v]); } }
+export function solid() { const r = run; if (!r) return; if (r.rush) showRush(r.rush); const eye = ctx.camera.position, a = me.h + me.yaw; for (const f of r.foes) { const R = f.ride, d = Math.hypot(R.x - me.x, R.z - me.z); if (d < 60) goesBy(d, -(R.x - eye.x) * Math.sin(a) + (R.z - eye.z) * Math.cos(a), f.v); if (d > 14) continue; const p = spanOf(R.kind), C = Math.cos(R.h), S = Math.sin(R.h), v = f.v * Math.cos(R.h - me.h); for (const o of [p.x0 + .9, (p.x0 + p.x1) / 2, p.x1 - .9]) crowd.push([R.x + C * o, R.z + S * o, p.w / 2 - .15, v]); } }
 export const driver = (r: Ride): Garb | null => run?.foes.find(f => f.ride === r)?.garb ?? null;
 export const racing = (p: Peer) => !!run?.net && run.mates.some(m => m.peer === p);
 

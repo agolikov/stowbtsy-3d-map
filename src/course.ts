@@ -20,12 +20,12 @@ function leg(from: number, to: number): [number, number][] {
   while (open.size) { let n = -1, d = 1e18; for (const o of open) { const q = D.get(o)!; if (q < d) { d = q; n = o; } } open.delete(n); if (n === to) break; for (const [m, w, c] of L.get(n) ?? []) if (d + c < (D.get(m) ?? 1e18)) { D.set(m, d + c); prev.set(m, [n, w]); open.add(m); } }
   const r: [number, number][] = []; for (let n = to; n !== from;) { const p = prev.get(n); if (!p) return []; r.push([n, p[1]]); n = p[0]; } return r.reverse();
 }
-const ways = new Map<string, { p: [number, number][]; w: number[] }>();
-/** The corners of the whole way and the width of the road at each. */
+const ways = new Map<string, { p: [number, number][]; w: number[]; one: boolean[] }>();
+/** The corners of the whole way, the width of the road before each, and whether it is one-way there. */
 export function wayOf(t: Track) {
   let r = ways.get(t.id); if (r) return r; const L = net(), at = t.via.map(v => { let b = -1, bd = 1e18; for (const n of L.keys()) { const d = far(node(n), v) + best.get(n)! * 30; if (d < bd) { bd = d; b = n; } } return b; }), loop = t.loop; if (loop) at.push(at[0]);
   let q: [number, number][] = [[at[0], -1]]; for (let i = 0; i + 1 < at.length; i++) for (const e of leg(at[i], at[i + 1])) if (q.length > 1 && q[q.length - 2][0] === e[0]) q.pop(); else q.push(e); // a spot a little off the way must not send anybody there and back
-  while (loop && q.length > 4 && q[1][0] === q[q.length - 2][0]) q = q.slice(1, -1); r = { p: q.map(e => node(e[0])), w: q.map((e, i) => W.ways[(q[i][1] < 0 ? q[1] : e)[1]][2]) }; ways.set(t.id, r); return r;
+  while (loop && q.length > 4 && q[1][0] === q[q.length - 2][0]) q = q.slice(1, -1); const by = q.map(e => W.ways[(e[1] < 0 ? q[1] : e)[1]]); r = { p: q.map(e => node(e[0])), w: by.map(w => w[2]), one: by.map(w => !!(w[3] & F.one)) }; ways.set(t.id, r); return r;
 }
 
 // ── the track itself
@@ -41,7 +41,7 @@ export function courseOf(t: Track): Course {
   const y: number[] = []; for (let i = 0; i < n; i++) y.push(groundAt(lx[i], lz[i], (i ? y[i - 1] : groundAt(x[0], z[0])) + .6));
   // how much the line bends: radians a metre, right is positive
   const dir = (i: number) => Math.atan2(lz[at(i + 1)] - lz[at(i)], lx[at(i + 1)] - lx[at(i)]), bend: number[] = []; for (let i = 0; i < n; i++) bend.push(wrap(dir(i + 2) - dir(i - 2)) / (4 * ds)); if (!loop) bend[0] = bend[1] = bend[n - 1] = bend[n - 2] = 0;
-  const start = loop ? 0 : Math.round(RUN_IN / ds), end = loop ? n : n - Math.round(RUN_OFF / ds), gate = (i: number): Gate => { const a = at(i), b = at(i - 2), c = at(i + 2); return { i, x: x[a], y: y[a], z: z[a], h: Math.atan2(z[c] - z[b], x[c] - x[b]), w: hw[a] }; };
+  const by = (v: [number, number]) => { let b = 0, bd = 1e18; for (let i = 0; i < n; i++) { const d = far([x[i], z[i]], v); if (d < bd) { bd = d; b = i; } } return b; }, start = loop ? 0 : Math.max(t.line ? by(t.line[0]) : 0, Math.round(RUN_IN / ds)), end = loop ? n : Math.min(t.line ? by(t.line[1]) : n, n - Math.round((t.line ? 120 : RUN_OFF) / ds)), gate = (i: number): Gate => { const a = at(i), b = at(i - 2), c = at(i + 2); return { i, x: x[a], y: y[a], z: z[a], h: Math.atan2(z[c] - z[b], x[c] - x[b]), w: hw[a] }; };
   // checkpoints: a little after every corner, so that none can be cut, and on the long straights between them
   const spots: number[] = []; for (let i = start + 1; i < end; i++) { const k = Math.abs(bend[i]); if (k < .017) continue; let j = i; while (j < end && Math.abs(bend[at(j)]) > .009) j++; spots.push(j + 4); i = j + 3; }
   const rows = [start]; for (const s of [...spots, end]) { if (s > end || s < end && end - s < 40) continue; if (s !== end && s - rows[rows.length - 1] < 40) continue; const a = rows[rows.length - 1], parts = Math.max(1, Math.round((s - a) * ds / 330)); for (let q = 1; q <= parts; q++) rows.push(Math.round(a + (s - a) * q / parts)); }
