@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, ctx } from './core';
-import { F, W, Way, groundAt, nearestWay, node } from './world';
+import { F, W, Way, groundAt, nearestWay, node, shut } from './world';
 import { PLACES, Place } from './places';
 import { now as air } from './sky';
 import type { Mode } from './player';
@@ -25,14 +25,14 @@ interface Net { links: Map<number, [to: number, way: number, k: number][]>; main
 const len = (a: number, b: number) => { const [x, z] = node(a), [X, Z] = node(b); return Math.hypot(X - x, Z - z); };
 function netOf(m: Mode): Net {
   let N = nets.get(m); if (N) return N; const links: Net['links'] = new Map(), add = (a: number, b: number, w: number, k: number) => { (links.get(a) ?? links.set(a, []).get(a)!).push([b, w, k]); };
-  W.ways.forEach((w, i) => { if (w[0] >= COST[m].length) return; for (let k = 0; k + 1 < w[4].length; k++) { add(w[4][k], w[4][k + 1], i, 1); add(w[4][k + 1], w[4][k], i, -1); } });
+  W.ways.forEach((w, i) => { if (w[0] >= COST[m].length) return; for (let k = 0; k + 1 < w[4].length; k++) { if (m !== 'foot' && shut(i, k)) continue; add(w[4][k], w[4][k + 1], i, 1); add(w[4][k + 1], w[4][k], i, -1); } });
   // only what hangs together with the street at the station square; an unconnected path would lead nowhere
   const s = nearestWay(-160, -85, 300, w => w[0] <= 2)!, seen = new Set<number>([s.way[4][s.k]]), todo = [...seen], main = new Set<Way>(); while (todo.length) for (const [b, w] of links.get(todo.pop()!) ?? []) { main.add(W.ways[w]); if (!seen.has(b)) { seen.add(b); todo.push(b); } }
   nets.set(m, N = { links, main }); return N;
 }
-interface Goal { mode: Mode; place: Place; x: number; z: number; w: number; k: number; t: number; dist: Map<number, number>; next: Map<number, [number, number]> }
+export interface Goal { mode: Mode; place: { x: number; z: number }; x: number; z: number; w: number; k: number; t: number; dist: Map<number, number>; next: Map<number, [number, number]> }
 const may = (m: Mode, w: Way, dir: number) => dir > 0 || m === 'foot' || !(w[3] & F.one);
-function goalOf(m: Mode, place: Place): Goal {
+export function goalOf(m: Mode, place: { x: number; z: number }): Goal {
   const N = netOf(m), q = nearestWay(place.x, place.z, 900, w => N.main.has(w))!, dist = new Map<number, number>(), next = new Map<number, [number, number]>(), C = COST[m], heap: [number, number][] = [];
   const push = (d: number, n: number) => { let i = heap.push([d, n]) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const top = heap[0], e = heap.pop()!; if (heap.length) { heap[0] = e; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= heap[i][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return top; };
   const a = q.way[4][q.k], b = q.way[4][q.k + 1], l = len(a, b) * C[q.way[0]]; if (may(m, q.way, 1)) { dist.set(a, l * q.t); push(l * q.t, a); } if (may(m, q.way, -1)) { const e = l * (1 - q.t); if (e < (dist.get(b) ?? 1e9)) { dist.set(b, e); push(e, b); } }
@@ -41,7 +41,7 @@ function goalOf(m: Mode, place: Place): Goal {
 }
 export interface Route { p: [number, number][]; w: number[]; len: number }
 /** The way from a spot to the goal: corners and, for each stretch between them, the street it follows. */
-function wayTo(g: Goal, x: number, z: number, h: number): Route | null {
+export function wayTo(g: Goal, x: number, z: number, h: number): Route | null {
   const N = netOf(g.mode), q = nearestWay(x, z, 60, w => N.main.has(w)) ?? nearestWay(x, z, 600, w => N.main.has(w)); if (!q) return null; const C = COST[g.mode][q.way[0]], a = q.way[4][q.k], b = q.way[4][q.k + 1], l = len(a, b), turn = g.mode === 'foot' ? 0 : 25, face = Math.cos(h) * q.ux + Math.sin(h) * q.uz;
   const p: [number, number][] = [[q.x, q.z]], w: number[] = [], sum = () => { let s = 0; for (let i = 0; i + 1 < p.length; i++) s += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return s; }; if (q.wi === g.w && q.k === g.k && may(g.mode, q.way, g.t >= q.t ? 1 : -1)) { p.push([g.x, g.z]); w.push(q.wi); return { p, w, len: sum() }; }
   const on = may(g.mode, q.way, 1) ? (g.dist.get(b) ?? 1e9) + l * (1 - q.t) * C + (face < 0 ? turn : 0) : 1e9, back = may(g.mode, q.way, -1) ? (g.dist.get(a) ?? 1e9) + l * q.t * C + (face > 0 ? turn : 0) : 1e9; if (Math.min(on, back) >= 1e9) return null;
@@ -70,6 +70,8 @@ export function advance() { const t = current(); if (!t) return false; kept.at[t
 
 // ── the guide
 export let route: Route | null = null; let goal: Goal | null = null, wait = 0;
+/** Where the tour leads now, for the autopilot. */
+export const aimed = (m: Mode) => { const p = target(); return !p ? null : goal && goal.mode === m && goal.place === p ? goal : goal = goalOf(m, p); };
 export interface Say { turn: number; d: number; left: number; street: number; round: boolean }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The next thing to do: how far to the corner, which way it turns (radians, right is positive), and into which street. */

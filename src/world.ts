@@ -179,6 +179,12 @@ export function collide(pos: { x: number; z: number }, r: number, y: number, fen
   for (const s of solids.values()) if (s.length && Math.abs(s[0][0] - pos.x) < 14 && Math.abs(s[0][1] - pos.z) < 14) for (const t of s) push(t[0], t[1], r + t[2]);
   return { hit, nx, nz };
 }
+/** Does a fence or a wall stand across this stretch of a street, or leave less room than a car needs? A yard with no gate on the map stays shut. */
+const across = new Map<number, boolean>();
+export function shut(wi: number, k: number): boolean {
+  const i = wi * 4096 + k; let v = across.get(i); if (v !== undefined) return v; v = false; const w = W.ways[wi]; if (!(w[3] & F.bridge)) { const [ax, az] = node(w[4][k]), [bx, bz] = node(w[4][k + 1]), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .7)); for (let j = 0; j <= n && !v; j++) { const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n, y = heightAt(x, z) + .4; for (const c of new Set([-1, 1].flatMap(a => [-1, 1].map(b => clamp(Math.floor((z + b + 3840) / G), 0, gn - 1) * gn + clamp(Math.floor((x + a + 3840) / G), 0, gn - 1))))) for (const q of walls[c] ?? []) { if (q[4] === -999 ? y < q[5] - 1.2 : q[4] < y) continue; const dx = q[2] - q[0], dz = q[3] - q[1], t = clamp(((x - q[0]) * dx + (z - q[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(q[0] + dx * t - x, q[1] + dz * t - z) < .95) { v = true; break; } } } }
+  across.set(i, v); return v;
+}
 /** Which building a point is in, or -1. */
 export function insideOf(x: number, z: number) {
   for (let i = 0; i < W.blds.length; i++) {
