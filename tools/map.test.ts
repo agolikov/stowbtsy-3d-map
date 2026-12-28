@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { F, W, arr, collide, deckAt, groundAt, heightAt, insideOf, loadWorld, nearestWay, node, onRoad, surfaceAt, waterAt } from '../src/world.ts';
+import { F, W, arr, collide, deckAt, groundAt, heightAt, insideOf, loadWorld, nearestWay, node, onRoad, surfaceAt, surfaceTriangle, waterAt } from '../src/world.ts';
 import { crossingLinks, crossingSigns, kerbSpans, shopBoards } from '../src/roadside.ts';
+import { footing, layPavements, spots, zebraAt } from '../src/pavement.ts';
 
 const fetchOriginal = globalThis.fetch;
 try {
@@ -127,4 +128,25 @@ test('shop signs fit below the roof and do not overlap at shared entrances', () 
       assert.ok(Math.abs(other.centre-a.centre) > (a.width+other.width)/2);
     }
   }
+});
+
+test('people keep to the pavements and cross a street only by a zebra', async () => {
+  for (const p of crossingLinks()) for (let i = 1; i+1 < p.length; i++) surfaceTriangle('path', ...p[0], ...p[i], ...p[i+1]);
+  layPavements(JSON.parse(await readFile(new URL('../public/world/walk.json', import.meta.url), 'utf8')));
+  assert.ok(spots.length > 5000);
+  const zebras = new Set<number>(); let paved = 0, bare = 0;
+  for (const [i,a] of spots.entries()) for (const t of a.to) {
+    const b = spots[t]; if (t < i) continue;
+    const n = Math.max(2, Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.5));
+    for (let k = 0; k <= n; k++) {
+      const x = a.x+(b.x-a.x)*k/n, z = a.z+(b.z-a.z)*k/n, on = footing(x,z);
+      if (on === 'zebra') zebras.add(zebraAt(x,z));
+      if (on) { paved++; continue; }
+      if (deckAt(x,z,1e9) > -1e8) continue;
+      assert.notEqual(surfaceAt(x,z), 'asphalt', `out on the street at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      bare++;
+    }
+  }
+  assert.ok(bare < paved*.01, `${bare} of ${paved} off the paving`);
+  assert.ok(zebras.size > W.cross.length*.85, `${zebras.size} zebras in use`);
 });

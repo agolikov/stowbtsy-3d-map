@@ -1,5 +1,5 @@
 import { clamp, lerp } from './core';
-import { collide, heightAt, insideOf, nearestWay, onRoad } from './world';
+import { collide, heightAt, insideOf, nearestWay, onRoad, surfaceAt } from './world';
 
 /** Where the town's own people are: the squares and the main street are lively, the outskirts nearly empty, and at night almost everybody is at home. */
 export interface Plaza { x: number; z: number; r: number; w: number }
@@ -19,9 +19,30 @@ const DAY: [number, number][] = [[0, .04], [1, .015], [4.5, .015], [6, .12], [7,
 /** How many of the day's people are out at this hour and in this weather. */
 export function outside(hour: number, rain: number, temp: number): number { const i = Math.max(1, DAY.findIndex(q => q[0] >= hour)), [a, b] = [DAY[i - 1], DAY[i]]; return lerp(a[1], b[1], (hour - a[0]) / (b[0] - a[0])) * (1 - .55 * clamp(rain, 0, 1)) * (temp < -14 ? .55 : temp < -5 ? .8 : 1); }
 
-/** A place on a square where one can stand, or null; `from` has to see it across open ground. */
-export function standOn(p: Plaza, R: () => number, from?: { x: number; z: number }): [number, number] | null {
-  for (let t = 0; t < 9; t++) { const a = R() * 6.2832, r = Math.sqrt(R()) * p.r, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (!open(x, z)) continue; if (!from) return [x, z]; const d = Math.hypot(x - from.x, z - from.z); if (d < 5) continue; let ok = true; for (let s = 1.2; s < d && ok; s += 1.2) ok = open(from.x + (x - from.x) * s / d, from.z + (z - from.z) * s / d); if (ok) return [x, z]; } return null;
+/** Paved ground apart from carriageways, rails and houses. */
+export const firm = (x: number, z: number) => { const s = surfaceAt(x, z); return (s === 'path' || s === 'asphalt') && !onRoad(x, z, .5) && !nearestWay(x, z, 3.2, w => w[0] === 9) && insideOf(x, z) < 0; };
+/** The paving of a square, metre by metre: 1 where one can stand, 2 in the largest piece of it. */
+interface Floor { n: number; at: Uint8Array; next: number; main: number[] }
+const floors: Floor[] = [];
+/** Looks over the paving of a square, all of it `now` or a little every frame. How many people it has room for. */
+export function room(k: number, now: boolean): number {
+  const p = PLAZAS[k], n = 2 * p.r + 1, f = floors[k] ??= { n, at: new Uint8Array(n * n), next: 0, main: [] };
+  for (let i = 0; f.next < n * n && (now || i < 150); i++) { const c = f.next++, u = c % n - p.r, v = Math.floor(c / n) - p.r, x = p.x + u, z = p.z + v; if (Math.hypot(u, v) < p.r && firm(x, z) && !collide({ x, z }, .4, heightAt(x, z)).hit) f.at[c] = 1; if (f.next === n * n) biggest(f); }
+  return Math.floor(f.main.length / 9);
 }
-/** No carriageway, no rails, no house, no wall, post or trunk here. */
-const open = (x: number, z: number) => !onRoad(x, z, .7) && !nearestWay(x, z, 3.2, w => w[0] === 9) && insideOf(x, z) < 0 && !collide({ x, z }, .45, heightAt(x, z)).hit;
+const near8 = (n: number) => [1, -1, n, -n, n + 1, n - 1, 1 - n, -n - 1];
+function biggest(f: Floor) {
+  const seen = new Uint8Array(f.at.length), d = near8(f.n); f.at.forEach((a, c) => { if (!a || seen[c]) return; const all = [c]; seen[c] = 1; for (const q of all) for (const e of d) if (f.at[q + e] && !seen[q + e]) { seen[q + e] = 1; all.push(q + e); } if (all.length > f.main.length) f.main = all; }); for (const c of f.main) f.at[c] = 2;
+}
+const place = (k: number, c: number): [number, number] => { const p = PLAZAS[k], n = floors[k].n; return [p.x + c % n - p.r, p.z + Math.floor(c / n) - p.r]; };
+/** A place on the paving of a square where one can stand, or null. */
+export function standOn(k: number, R: () => number, now = false): [number, number] | null { if (!room(k, now)) return null; const m = floors[k].main; return place(k, m[Math.floor(R() * m.length)]); }
+/** The way across a square that stays on its paving; empty if there is none. */
+export function wayOn(k: number, from: { x: number; z: number }, to: [number, number]): [number, number][] {
+  const p = PLAZAS[k], f = floors[k], n = f.n, cell = (x: number, z: number) => Math.round(z - p.z + p.r) * n + Math.round(x - p.x + p.r), good = (x: number, z: number) => Math.hypot(x - p.x, z - p.z) <= p.r && f.at[cell(x, z)] === 2, d = near8(n), came = new Int32Array(n * n).fill(-1), end = cell(...to);
+  let start = cell(from.x, from.z); if (!good(from.x, from.z)) { let b = 9; for (const c of f.main) { const q = place(k, c), l = Math.hypot(q[0] - from.x, q[1] - from.z); if (l < b) { b = l; start = c; } } if (b === 9) return []; }
+  const todo = [start]; came[start] = start; for (const c of todo) { if (c === end) break; for (const e of d) if (f.at[c + e] === 2 && came[c + e] < 0) { came[c + e] = c; todo.push(c + e); } } if (came[end] < 0) return [];
+  const way: [number, number][] = []; for (let c = end; c !== start; c = came[c]) way.unshift(place(k, c)); way.unshift(place(k, start));
+  const clear = (a: [number, number], b: [number, number]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = .4; s < l; s += .4) if (!good(a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l)) return false; return true; };
+  const out = [way[0]]; for (let i = 0; i < way.length - 1;) { let j = way.length - 1; while (j > i + 1 && !clear(way[i], way[j])) j--; out.push(way[j]); i = j; } return out;
+}

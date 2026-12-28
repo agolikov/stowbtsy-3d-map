@@ -29,6 +29,7 @@ Add `?low` to the address for the lightest picture.
 | --- | --- | --- |
 | Streets, buildings, water, woods, names | OpenStreetMap, through Overpass | ODbL, must be credited on screen |
 | Heights of the land | [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) with trees and houses taken off by `tools/terrain.py` | free with credit: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA |
+| Corrections to the heights | [GEDTM30](https://zenodo.org/records/18887460), a model of the bare ground, and laser heights of [ICESat-2](https://nsidc.org/data/atl03) through [OpenAltimetry](https://openaltimetry.earthdatacloud.nasa.gov/) | CC BY 4.0 (OpenGeoHub); NASA data, free to use |
 | Where trees stand and how tall they are | [Canopy height map v2, Meta and WRI](https://registry.opendata.aws/dataforgood-fb-forestsv2/) | CC BY 4.0 |
 | Where the stand of the stadium is | [Microsoft building footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | ODbL |
 | Surface textures, sky | Poly Haven | CC0 |
@@ -53,7 +54,7 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 1. Save four Overpass answers in `data/osm`, box `B=(53.440,26.680,53.530,26.830)`, each with `out body geom` (nodes: `out body`):
    `b.json` buildings; `r.json` highway, railway, barrier, power; `l.json` landuse, natural, leisure, waterway, amenity, man_made, place, bridge; `n.json` every node with a tag.
 2. `python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow shapely mapbox_earcut rasterio pyproj`
-3. `.venv/bin/python tools/fetch.py`, then `tools/build_assets.py`, then `tools/build_world.py`.
+3. `.venv/bin/python tools/fetch.py`, then `tools/terrain.py`, `tools/build_assets.py` and `tools/build_world.py`, then `node tools/pavements.ts` for the net of pavements that people walk on.
 
 ## Alone or together
 
@@ -63,6 +64,10 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 - **Pull-ups**: three bars beside the pitch of School No. 2. E to hang, W or Space to pull up; the arms tire, and the best number stays in the browser. The others in town see it.
 - **Races** (key K): three circuits, 2.3 km × 3, 5.5 km × 2 and 10.4 km, and three sprints, 3, 4.5 and 6.2 km, along the real streets; the sprints can be driven either way. The track is closed, or has light or heavy traffic: the cars go by the clock of the race, so friends meet the same ones at the same spot. Every direction and every level of traffic has its own best runs. Alone, against one, two or three rivals of the town, or with up to three friends in the same car: one calls, the others press Join (Y). A race runs apart from the town: those riding around neither see nor hear it. Unseen walls keep the car on the track; they can be switched off. The ten best runs of every car stay in the browser and open under each track. Alone you race against them: a table on the left shows your place among your own runs at every moment, and a sector faster than ever turns violet.
 - **I** hides the minimap, labels and hints. Press it again to bring them back. On a computer the right mouse button temporarily shows the controls. The pause menu offers the same setting. Touch controls and race directions stay available.
+- **Easy handling** is on from the start: the cars grip more, answer the wheel at once, brake harder, forgive snow and grass, and turn along a wall by themselves. The menu switches to the realistic one. Friends in one race all drive the easy way; the autopilot always drives the real car.
+- **Views** (V): from the seat, over the bonnet, from the bumper, from behind and from afar; on foot and on two wheels two views. The car remembers the last one. Hold **C** to look behind (on a gamepad press the left stick, in a car).
+- **Key hints** stand on the right of the screen and change with the way you move; **H** or the cross hides them for good.
+- **Start screen**: the pause menu leads back to it, to change looks, vehicle or company. The next start goes on from the same place.
 - **Road grip** changes with the weather and the ground. Braking hard leaves less grip for turning. The hand brake lets the rear slide, and the tyres leave marks on the road. On snow, look back for footprints and tyre tracks.
 - **The next visit** begins where the last one ended; the place is kept in your own browser.
 - **Space** turns the camera straight ahead (on a gamepad: press the right stick). The camera stays where the mouse left it; a small button at the bottom reminds of the key and works by a click or a tap. On foot it also jumps; at the wheel a longer press is the hand brake.
@@ -72,7 +77,7 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 - **Gamepad**: the left stick and the triggers drive, the menu button opens the menu. In every window A chooses, B or the menu button goes back, the cross or the stick moves. On the map the right stick moves it and the triggers zoom.
 - **Steering wheel**: plug it in, press any button on it so that the browser sees it, and set it up in the menu. It was tried only with an imitated wheel so far.
 
-The server keeps everything in memory: no accounts, no database, no log of messages. Traffic and passers-by are each visitor's own.
+The server keeps everything in memory: no accounts, no database, no log of messages. Traffic and passers-by are each visitor's own. People keep to the pavements and cross at the zebras, where cars give way to them.
 
 Against robots: only pages of the same address may connect, a small sum to solve before entering, limits per address and per person, checked positions,
 and Cloudflare Turnstile when both of its keys are set. A visitor silent for two minutes or still for fifteen is let go.

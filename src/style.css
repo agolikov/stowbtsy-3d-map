@@ -126,7 +126,7 @@ body.touch #radio { position: fixed; right: 12px; top: calc(max(12px, env(safe-a
 #ahead { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 12px; border-radius: 9px; background: rgba(20,32,44,.5); color: #fff; font-size: .84rem; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; } #ahead.on { opacity: .8; visibility: visible; } #ahead:is(:hover, :focus-visible) { opacity: 1; background: rgba(20,32,44,.84); } #ahead kbd { margin: 0; } body.touch #ahead kbd { display: none; } @media (max-width: 1000px) { #ahead { bottom: 206px; } } @media (max-width: 760px) { body.touch #ahead { min-height: 44px; bottom: 332px; } } @media (max-height: 520px) and (min-width: 761px) { #ahead { bottom: 26px; } }
 
 /* Keep touch controls, invitations, race timing and turn directions within reach. */
-#hud.quiet:has(#loose[hidden]) > :is(#where,#tags,#air,#shots,#hint,#caption,#ahead),
+#hud.quiet:has(#loose[hidden]) > :is(#where,#keys,#tags,#air,#shots,#hint,#caption,#ahead),
 body:not(.touch) #hud.quiet:has(#loose[hidden]) > :is(#ride,.tools),
 body:not(.talking) #hud.quiet:has(#loose[hidden]) > #log { display: none; }
 @media (min-width: 761px) and (max-width: 1200px) {
@@ -138,3 +138,9 @@ body:not(.talking) #hud.quiet:has(#loose[hidden]) > #log { display: none; }
   #speed b { font-size: 2.4rem; }
   #caption p { display: none; }
 }
+
+/* the list of keys on the right; it gives way to the weather, to a finished race and to a low window */
+#keys { position: absolute; right: max(20px, env(safe-area-inset-right)); top: calc(max(20px, env(safe-area-inset-top)) + 62px); background: rgba(20,32,44,.62); color: #fff; border-radius: 12px; padding: 10px 14px 11px 12px; font-size: .84rem; } #keys[hidden], #hud:has(#skyp:not([hidden])) #keys, #hud:has(#finish:not([hidden])) #keys, body.touch #keys { display: none; }
+#keys dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 5px 9px; align-items: center; } #keys dt { text-align: right; white-space: nowrap; } #keys dd { margin: 0; line-height: 1.25; } #keys kbd { margin: 0 0 0 3px; font-size: .92em; }
+#keys button { position: absolute; right: -7px; top: -7px; width: 28px; height: 28px; border-radius: 50%; background: var(--paper); color: var(--ink); display: grid; place-items: center; box-shadow: 0 1px 6px rgba(10,20,40,.35); } #keys button svg { width: 15px; height: 15px; }
+@media (max-height: 700px) { #keys { font-size: .78rem; padding: 7px 11px 8px 9px; } #keys dl { gap: 2px 8px; } } @media (max-height: 600px), (max-width: 760px) { #keys { display: none; } }

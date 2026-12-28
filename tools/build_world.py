@@ -60,6 +60,9 @@ for e in raw_l:
 # ───────────────────────── elevation
 log('elevation')
 H = np.load(f'{ROOT}/data/geo/ground.npy').astype(np.float64)      # bare ground, see terrain.py
+RELIEF, FOOT = 1., 146.      # hills as tall as they are; 1.5 would draw them half as tall again over the river's level
+tall = lambda y: FOOT + (y - FOOT) * RELIEF
+H = tall(H)
 def noise(step, k):      # soft bumps of a given size
     n = int(SIZE / step) + 4; g = np.random.default_rng(k).normal(size=(n, n)); q = np.arange(N) * CELL / step + 1; a, b = np.meshgrid(q, q, indexing='ij'); return ndimage.map_coordinates(g, [a, b], order=3)
 H += noise(38, 1) * .09 + noise(17, 2) * .05       # no meadow is quite even
@@ -212,11 +215,11 @@ H = grade()
 def oval(x, z, a, u, v): c, k = math.cos(a), math.sin(a); return Polygon([(x + c * p - k * q, z + k * p + c * q) for p, q in ((-u, -v), (u, -v), (u, v), (-u, v))])
 STADIUM = Polygon([(-422, 416), (-359, 342), (-354, 330), (-352, 318), (-355, 306), (-362, 295), (-371, 287), (-383, 283), (-395, 283), (-407, 287), (-417, 294), (-440, 308), (-474, 348), (-478, 366), (-484, 377), (-486, 389), (-484, 402), (-478, 413), (-468, 421), (-457, 426), (-444, 427), (-432, 423)])
 # the stadium, the stand and the car park before it lie on one level, that of the small pitch beside them; the lane on the car park goes along
-CARPARK = Polygon([(-430.5, 299.1), (-472.3, 342.4), (-493.5, 322.5), (-452.4, 280.4)]); SPORT_Y = 176.29
+CARPARK = Polygon([(-430.5, 299.1), (-472.3, 342.4), (-493.5, 322.5), (-452.4, 280.4)]); SPORT_Y = tall(176.29)
 # the fenced pitch by the corner of Leninskaya and Mickiewicza streets lies level with the street beside it
 MICK = LineString([(-1001, 902.9), (-964, 924), (-948, 931.5)])
 LEVEL = [(unary_union([STADIUM.buffer(3.5), CARPARK.buffer(1.5)]).buffer(9).buffer(-9), 17, SPORT_Y), (Polygon([(-323, -544), (-324, -553), (-323, -566), (-317, -575), (-307, -580), (-297, -582), (-287, -580), (-278, -575), (-206, -509), (-202, -501), (-201, -489), (-202, -480), (-208, -470), (-218, -465), (-228, -463), (-238, -465), (-248, -470), (-317, -534)]), 10),
-         (oval(-78, -712, -.0816, 60, 31), 12), (oval(-422.2, 263, -.852, 21.5, 11), 7, SPORT_Y), (oval(280, -517, .706, 22.5, 13), 8), (unary_union([oval(-1007.5, 931.3, -1.006, 17.5, 13), MICK.buffer(4.7)]).buffer(6).buffer(-6), 16, 157.29, MICK.interpolate(.5, normalized=True)), (oval(-201, -822, 1.49, 15, 9), 7), (oval(-199, -791, 1.49, 15, 9), 7)]
+         (oval(-78, -712, -.0816, 60, 31), 12), (oval(-422.2, 263, -.852, 21.5, 11), 7, SPORT_Y), (oval(280, -517, .706, 22.5, 13), 8), (unary_union([oval(-1007.5, 931.3, -1.006, 17.5, 13), MICK.buffer(4.7)]).buffer(6).buffer(-6), 16, tall(157.29), MICK.interpolate(.5, normalized=True)), (oval(-201, -822, 1.49, 15, 9), 7), (oval(-199, -791, 1.49, 15, 9), 7)]
 def level():
     global H
     q = np.arange(N) * CELL - HALF; keep = [LineString(w['pts']).buffer(w['w'] / 2 + 1) for w in ways if not w['br'] and not w['foot'] and w['c'] <= 4]; tree = STRtree(keep); big = [LineString(w['pts']).buffer(w['w'] / 2 + 1) for w in ways if not w['br'] and not w['foot'] and w['c'] <= 3]; G0 = H.copy()

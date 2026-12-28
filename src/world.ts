@@ -233,11 +233,11 @@ export function nearestWay(x: number, z: number, r: number, ok: (w: Way) => bool
   }
   return best;
 }
-/** Is this spot on any carriageway, or closer than `m` to one? */
-export function onRoad(x: number, z: number, m: number) {
+/** Is this spot on any carriageway, or closer than `m` to one? With `top` 3 yards and drives do not count. */
+export function onRoad(x: number, z: number, m: number, top = 4) {
   const i0 = Math.floor((x + 3840) / G), j0 = Math.floor((z + 3840) / G);
   for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) if (i >= 0 && j >= 0 && i < gn && j < gn) for (const g of segs[j * gn + i] ?? []) {
-    const w = W.ways[g.w]; if (w[0] > 4 || w[3] & F.bridge) continue; const dx = g.bx - g.ax, dz = g.bz - g.az, t = clamp(((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - g.ax - dx * t, z - g.az - dz * t) < w[2] / 2 + m) return true; }
+    const w = W.ways[g.w]; if (w[0] > top || w[3] & F.bridge) continue; const dx = g.bx - g.ax, dz = g.bz - g.az, t = clamp(((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - g.ax - dx * t, z - g.az - dz * t) < w[2] / 2 + m) return true; }
   return false;
 }
 /** The nearest spot beside the road for a post that the map puts on it. */

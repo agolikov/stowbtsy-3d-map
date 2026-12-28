@@ -19,6 +19,29 @@ def survey():
     with rasterio.open('/vsicurl/' + u) as d:
         w = from_bounds(26.685, 53.448, 26.811, 53.524, d.transform).round_offsets().round_lengths()
         np.savez(out, a=d.read(1, window=w), t=np.array(d.window_transform(w))[:6])
+def bare():
+    """GEDTM30: the bare ground as a model learned from laser heights sees it, a cell of 30 m. In decimetres."""
+    out = f'{ROOT}/geo/gedtm.npz'
+    if os.path.exists(out): return
+    with rasterio.open('/vsicurl/https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif') as d:
+        w = from_bounds(26.685, 53.448, 26.811, 53.524, d.transform).round_offsets().round_lengths()
+        np.savez(out, a=d.read(1, window=w).astype(np.float32), t=np.array(d.window_transform(w))[:6])
+def laser():
+    """ICESat-2: every photon that came back from the town, by the beam. The passes come from NASA's catalogue, the photons from OpenAltimetry."""
+    out = f'{ROOT}/geo/photons.npz'
+    if os.path.exists(out): return
+    ask = lambda u: json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60)); x0, z0, x1, z1 = 26.69, 53.452, 26.806, 53.52
+    found = ask(f'https://cmr.earthdata.nasa.gov/search/granules.json?short_name=ATL08&version=007&bounding_box={x0},{z0},{x1},{z1}&page_size=300')['feed']['entry']
+    def one(e):
+        d, track = e['producer_granule_id'].split('_')[1:3]; r = []
+        try: got = ask(f'https://openaltimetry.earthdatacloud.nasa.gov/data/api/icesat2/atl03?date={d[:4]}-{d[4:6]}-{d[6:8]}&minx={x0}&miny={z0}&maxx={x1}&maxy={z1}&trackId={int(track[:4])}&beamName=gt1l&client=portal&outputFormat=json')      # answers with all six beams
+        except Exception as e: print('no photons', d[:8], e); return r      # it keeps silent about the passes it lacks
+        for q in got:
+            p = [v for s in q.get('series', []) for v in s['data']]
+            if len(p) > 500: r.append((f"{d[:8]}_{track[:4]}_{q['beam_name']}", np.array(p)))
+        return r
+    with ThreadPoolExecutor(4) as ex: beams = dict(b for r in ex.map(one, found) for b in r)
+    print('laser', len(found), 'passes', len(beams), 'beams'); np.savez_compressed(out, **beams)
 def crowns():
     """Meta and WRI: height of the trees, a cell of about 1.2 m. The town lies on two sheets."""
     out = f'{ROOT}/geo/chm.npz'
@@ -44,7 +67,8 @@ def tex(name):
     for key, out in (('Diffuse', 'col'), ('nor_gl', 'nor'), ('Rough', 'rough')):
         if key in f: get(f[key]['1k']['jpg']['url'], f'{ROOT}/tex/{name}_{out}.jpg')
         else: print('no', key, name)
-with Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_TIMEOUT='60'): survey(); crowns()
+with Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_TIMEOUT='60'): survey(); bare(); crowns()
+laser()
 with ThreadPoolExecutor(8) as ex:
     for r in [ex.submit(tex, t) for t in TEX]:
         try: r.result()

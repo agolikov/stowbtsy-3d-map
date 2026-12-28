@@ -63,3 +63,13 @@ test('glancing impacts remove only the closing velocity, including in reverse', 
   assert.equal(impact(m, 0, 1, 0), 10);
   assert.ok(m.v > 0 && m.v < 2);
 });
+
+test('easy handling turns tighter, stops sooner and runs straight again at once, in snow too', () => {
+  const turn = (easy: boolean, grip: number) => { const m = start(14), s = suspension(); let h = 0, t = 0; while (h < Math.PI/2) { h += drive(m, s, car, { ...rest, x: 1, y: .3 }, grip, 0, 0, dt, easy); t += dt; } let on = 0; for (let i = 0; i < 60; i++) on += drive(m, s, car, rest, grip, 0, 0, dt, easy); return { t, on, side: Math.abs(m.side) }; };
+  for (const grip of [1, .64]) {
+    const real = turn(false, grip), easy = turn(true, grip);
+    assert.ok(easy.t < real.t * .7 && easy.on < .15 && easy.side < .01);
+    const m = start(), s = suspension(); let d = 0; while (m.v > 0) { drive(m, s, car, { ...rest, y: -1 }, grip, 0, 0, dt, true); d += m.v * dt; }
+    assert.ok(d < stop(grip) * .8);
+  }
+});
