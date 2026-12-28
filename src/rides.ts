@@ -18,7 +18,7 @@ const e = new THREE.Euler(), q = new THREE.Quaternion(), v = new THREE.Vector3()
 /** Sets the car on the ground it stands on. */
 export function settle(r: Ride, dt = 9) {
   const s = shapeOf(r.kind), b = r.kind === 'truck' ? 2.3 : (s.xf - s.xb) / 2, w = s.W / 2 - .15, C = Math.cos(r.h), S = Math.sin(r.h), g = (f: number, o: number) => groundAt(r.x + C * f - S * o, r.z + S * f + C * o, r.y + .7), a = g(b, -w), c = g(b, w), d = g(-b, -w), f = g(-b, w);
-  r.tr = damp(r.tr, clamp(Math.atan2(a + d - c - f, 4 * w), -.5, .5), 14, dt); r.tn = damp(r.tn, clamp(Math.atan2(a + c - d - f, 4 * b), -.5, .5), 14, dt); r.m.compose(v.set(r.x, r.y, r.z), q.setFromEuler(e.set(-r.tr - r.lean, -r.h, r.tn + r.nose, 'YZX')), one);
+  r.tr = damp(r.tr, clamp(Math.atan2(a + d - c - f, 4 * w), -.5, .5), 14, dt); r.tn = damp(r.tn, clamp(Math.atan2(a + c - d - f, 4 * b), -.5, .5), 14, dt); r.m.compose(v.set(r.x, r.y, r.z), q.setFromEuler(e.set(r.tr - r.lean, -r.h, r.tn + r.nose, 'YZX')), one);
 }
 /** A car at rest is something to bump into; one on the move is not, for its own driver. */
 export function rest(r: Ride, on = true) { const p = spanOf(r.kind), c = Math.cos(r.h), s = Math.sin(r.h), a: number[][] = []; if (on) { const R = p.w / 2 - .06, n = Math.max(2, Math.ceil((p.x1 - p.x0 - 2 * R) / 1.5) + 1); for (let i = 0; i < n; i++) { const f = p.x0 + R + (p.x1 - p.x0 - 2 * R) * i / (n - 1); a.push([r.x + c * f, r.z + s * f, R]); } } on ? solids.set(r.id, a) : solids.delete(r.id); }
@@ -58,5 +58,5 @@ export function playAct(a: Act, dt: number, g: Garb, walk: (s: number, v: number
 }
 const wrapTo = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 /** All cars that are nobody's traffic, but the one whose door is open and the one seen from within. */
-export function drawRides(eye: THREE.Vector3, hide: string | null, sitter: (r: Ride) => Garb | null, busy: globalThis.Set<string>) { for (const r of rides.values()) { if (r.id === hide || busy.has(r.id)) { if (r.by) { const p = spanOf(r.kind); headlights(r.m, p.x1, .7, p.w / 2 - .3, p.x0, 0, false); } continue; } const d = Math.hypot(r.x - eye.x, r.z - eye.z); if (d > 420) continue; drawVehicle(r.kind, r.m, r.tint, d, r.roll, r.steer, false, r.by ? -16 : r.id === 'me' ? 0 : 16); const g = r.by ? sitter(r) : null; if (g && d < 60) { const s = seatOf(r.kind); drawPerson({ ...SIT }, root.copy(r.m).multiply(tm.makeTranslation(s[0], s[1], s[2])), g); } } }
+export function drawRides(eye: THREE.Vector3, hide: string | null, sitter: (r: Ride) => Garb | null, busy: globalThis.Set<string>) { for (const r of rides.values()) { if (r.id === hide || busy.has(r.id)) { if (r.by) { const p = spanOf(r.kind); headlights(r.m, p.x1, .7, p.w / 2 - .3, p.x0, 0, false); } continue; } const d = Math.hypot(r.x - eye.x, r.z - eye.z); if (d > 420) continue; drawVehicle(r.kind, r.m, r.tint, d, r.roll, r.steer, false, r.by ? r.braking ? -32 : -16 : r.id === 'me' ? 0 : 16, r.by === 'me'); const g = r.by ? sitter(r) : null; if (g && d < 60) { const s = seatOf(r.kind); drawPerson({ ...SIT }, root.copy(r.m).multiply(tm.makeTranslation(s[0], s[1], s[2])), g); } } }
 void [pose, hex];

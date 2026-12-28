@@ -17,6 +17,7 @@ pnpm install
 pnpm dev        # http://localhost:5188
 pnpm town       # the shared town for `pnpm dev`, port 5190 (needs one `pnpm build` first)
 pnpm build      # typecheck and build into dist/
+node --test tools/*.test.ts  # vehicle handling, crossings, paving, signs and bridge approaches
 pnpm preview    # the built site, http://localhost:5189
 ```
 
@@ -42,8 +43,8 @@ Six tours lead from sight to sight, two each on foot, by bicycle or motorcycle, 
 The car radio plays stations of Minsk from their own servers (`src/stations.ts`), and shows the song where the station tells it, with a link to a search for its lyrics; it was not confirmed which of them the town receives over the air.
 
 Real: positions and outlines of streets, buildings, rails and water, street names, the lie of the land, most trees outside closed woods, the places on the map.
-Landmarks, schools, public buildings and the main street are modelled one by one from photographs. School No. 4 and its stadium are not on OpenStreetMap yet, so their spot in the grounds is a guess, and so is the exact place of some street furniture. Storeys of the flats are counted in photographs or judged by their shadows.
-Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and people. The painted walls carry plain local patterns, not the real murals.
+Landmarks, schools, public buildings and the main street are modelled one by one from photographs, Tsentralnaya and Ivyanetskaya also from a drive filmed in 2020. School No. 4 and its stadium are not on OpenStreetMap yet, so their spot in the grounds is a guess, and so is the exact place of some street furniture. Storeys of the flats are counted in photographs or judged by their shadows.
+Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and people. The painted walls carry our own simple pictures, not the real murals.
 
 ## Rebuild the town
 
@@ -61,6 +62,9 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 
 - **Pull-ups**: three bars beside the pitch of School No. 2. E to hang, W or Space to pull up; the arms tire, and the best number stays in the browser. The others in town see it.
 - **Races** (key K): three circuits, 2.3 km × 3, 5.5 km × 2 and 10.4 km, and three sprints, 3, 4.5 and 6.2 km, along the real streets; the sprints can be driven either way. The track is closed, or has light or heavy traffic: the cars go by the clock of the race, so friends meet the same ones at the same spot. Every direction and every level of traffic has its own best runs. Alone, against one, two or three rivals of the town, or with up to three friends in the same car: one calls, the others press Join (Y). A race runs apart from the town: those riding around neither see nor hear it. Unseen walls keep the car on the track; they can be switched off. The ten best runs of every car stay in the browser and open under each track. Alone you race against them: a table on the left shows your place among your own runs at every moment, and a sector faster than ever turns violet.
+- **I** hides the minimap, labels and hints. Press it again to bring them back. On a computer the right mouse button temporarily shows the controls. The pause menu offers the same setting. Touch controls and race directions stay available.
+- **Road grip** changes with the weather and the ground. Braking hard leaves less grip for turning. The hand brake lets the rear slide, and the tyres leave marks on the road. On snow, look back for footprints and tyre tracks.
+- **The next visit** begins where the last one ended; the place is kept in your own browser.
 - **Space** turns the camera straight ahead (on a gamepad: press the right stick). The camera stays where the mouse left it; a small button at the bottom reminds of the key and works by a click or a tap. On foot it also jumps; at the wheel a longer press is the hand brake.
 - **Mouse**: a right click (or Ctrl and a click on a Mac) lets the cursor out to press the buttons on the screen; another one, or a click on the street, takes it back. In a window a right click returns to the street.
 - **Drive to a point**: click any place on the map (key M) and choose “Drive here”. The way is drawn on both maps, arrows on the street and a panel at the top lead there, on foot, by bicycle or by car. In the electric car the button is “By autopilot”: the car goes there by itself, and if you take the wheel, O gives it back.

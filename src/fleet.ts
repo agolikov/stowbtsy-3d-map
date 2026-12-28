@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Builder, V3, ctx, lerp, pane } from './core';
-import { W, heightAt } from './world';
+import { Builder, V3, clamp, ctx, lerp, pane } from './core';
+import { W, groundAt, heightAt } from './world';
 import { PARTS, SIT, pose } from './models';
 import { SHAPES, carWheel, shapeOf, vehicle, wheelSpots } from './cars';
 import { swarmKind, swarmPut } from './swarm';
@@ -21,10 +21,22 @@ export function buildFleet() {
 }
 export const VAN: V3[] = [[.9, .9, .88], [.88, .89, .9], [.72, .74, .76], [.2, .3, .45]];
 interface Still { kind: string; x: number; z: number; h: number; gone: boolean; tint: V3; m: THREE.Matrix4 } export const parked: Still[] = []; let around: Still[] = [], ax = 1e9, az = 0;
-export function drawWheels(kind: string, at: THREE.Matrix4, roll: number, steer: number) { const s = shapeOf(kind); for (const [x, y, z, k, b] of wheelSpots(s, kind)) { q.setFromEuler(e.set(0, (k < 0 ? Math.PI : 0) - (x > .5 ? steer : 0), -roll / (s.wr * b) * k, 'YXZ')); swarmPut(kind + 'o', w.compose(v.set(x, y, z), q, b === 1 ? one : size.setScalar(b)).premultiply(at), white); } }
-export function drawVehicle(kind: string, at: THREE.Matrix4, tint: V3, d: number, roll = 0, steer = 0, driver = false, off = 16) {
+export function drawWheels(kind: string, at: THREE.Matrix4, roll: number, steer: number, suspension = false) {
+  const s = shapeOf(kind);
+  for (const [x, y, z, k, b] of wheelSpots(s, kind)) {
+    q.setFromEuler(e.set(0, (k < 0 ? Math.PI : 0) - (x > .5 ? steer : 0), -roll / (s.wr * b) * k, 'YXZ'));
+    w.compose(v.set(x, y, z), q, b === 1 ? one : size.setScalar(b)).premultiply(at);
+    if (suspension) {
+      // The body can pitch and lean without lifting tyres off a flat road.
+      const p = w.elements, floor = groundAt(p[12], p[14], at.elements[13]+.6);
+      p[13] += clamp(floor + y - p[13], -.14, .14);
+    }
+    swarmPut(kind + 'o', w, white);
+  }
+}
+export function drawVehicle(kind: string, at: THREE.Matrix4, tint: V3, d: number, roll = 0, steer = 0, driver = false, off = 16, suspension = false) {
   if (off < 0) { const p = shapeOf(kind), c = kind === 'truck' ? [3.95, -4.7] : [p.L / 2, -p.L / 2]; headlights(at, c[0], kind === 'bus' || kind === 'truck' ? .8 : .68, p.W / 2 - .3, c[1], d); }
-  if (d > FINE()) { swarmPut(kind, at, tint, off); return; } swarmPut(kind + '+', at, tint, off); swarmPut(kind + '*', at, white); const s = shapeOf(kind); drawWheels(kind, at, roll, steer);
+  if (d > FINE()) { swarmPut(kind, at, tint, off); return; } swarmPut(kind + '+', at, tint, off); swarmPut(kind + '*', at, white); const s = shapeOf(kind); drawWheels(kind, at, roll, steer, suspension);
   if (driver) swarmPut('sitter', w.makeTranslation(s.driver[0] + (kind === 'truck' ? 2.95 : 0), s.driver[1], s.driver[2]).premultiply(at), [tint[2] * .5 + .1, .22, .25]);
 }
 export function drawParked(x: number, z: number) {

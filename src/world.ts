@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { clamp } from './core';
-import { GATES, correct } from './facts';
-import { FIELDS } from './fields';
+import { clamp, smooth } from './core.ts';
+import { GATES, correct } from './facts.ts';
+import { FIELDS } from './fields.ts';
 
 export interface Bld { id: number; t: number; l: number; h: number; y: number; y1: number; p: number[]; r: 0 | number[][]; f: number; s: number; n: string; nm: string; rd: number }
 export interface Deck { k: 'road' | 'rail' | 'foot'; hw: number; rw: number; pts: number[]; st: number; name: number; c: number; id: number; need: number; open?: [number, number][]; rails?: boolean; end?: boolean; legs?: number[] }
@@ -29,7 +29,66 @@ export async function loadWorld(on: (f: number) => void) {
   W = j; buf = b; correct(W.blds);
   const d = arr<'int16'>('height'), n = W.n; H = new Float32Array(n * n);
   for (let i = 0; i < n; i++) { let a = 0; for (let k = 0; k < n; k++) { a += d[i * n + k]; H[i * n + k] = (a - 1000) / 50; } }
-  stationStairs(); openGates(); index();
+  fitTerrain(); footApproaches(); stationStairs(); openGates(); index(); indexSurfaces();
+}
+/** Correct the height grid itself so the ground mesh, grass, kerbs and feet agree.
+ * Blend the crown back into the bank outside the carriageway. */
+function fitTerrain() {
+  const grade = (x: number, z: number, dx: number, dz: number, halfWidth: number, target: (along: number) => number) => {
+    const length = Math.hypot(dx, dz), ux = dx / length, uz = dz / length, margin = halfWidth + 4;
+    const grid = (a: number) => clamp(Math.floor((a + W.half) / W.cell), 0, W.n - 1);
+    for (let j = grid(z + Math.min(0,dz) - margin); j <= grid(z + Math.max(0,dz) + margin); j++)
+      for (let i = grid(x + Math.min(0,dx) - margin); i <= grid(x + Math.max(0,dx) + margin); i++) {
+        const a = i * W.cell - W.half - x, b = j * W.cell - W.half - z, t = a * ux + b * uz;
+        if (t <= 0 || t >= length) continue;
+        const weight = smooth(margin, halfWidth, Math.abs(b * ux - a * uz)) * smooth(0, 7, Math.min(t, length - t));
+        const k = j * W.n + i;
+        H[k] += weight * (target(t) - H[k]);
+      }
+  };
+  // The stadium's level pad used to extend across Stadyionnaya and lift a lane by over a metre.
+  const x = -446, z = 455.4, dx = -62, dz = -55.4;
+  const start = heightAt(x,z), end = heightAt(x+dx,z+dz);
+  grade(x,z,dx,dz,4.6,t => start + (end-start) * t / Math.hypot(dx,dz));
+
+  // Ease the step from Mickiewicza into the level street beside the fenced pitch.
+  const approach = heightAt(-1019,893), flat = heightAt(-1001,903);
+  grade(-1022.3,891,23.5,13.3,3.8, t => approach + (flat-approach) * smooth(2,22,t));
+
+  // West approach of the eastern road bridge. Its deck starts 2.23 m above a flat road.
+  const bridge = W.decks.find(d => d.id === 1088983267);
+  if (bridge) {
+    const [x,y,z] = bridge.pts, dx = x - 1506.24, dz = z + 32.14, l = Math.hypot(dx,dz);
+    const ux = dx/l, uz = dz/l, a = x - 52*ux, b = z - 52*uz, low = heightAt(a,b);
+    grade(a,b,62*ux,62*uz,6, t => low + (y-low) * smooth(0,52,t));
+  }
+}
+
+/** Small footbridges used to start a metre above the bank. Extend the visible
+ * planks down to dry land. Keep the two low ends over the water above its surface. */
+function footApproaches() {
+  for (const d of W.decks) {
+    if (d.k !== 'foot' || d.st) continue;
+    const p = d.pts;
+    // The banks of this crossing lie beyond the ends recorded on the map.
+    if (d.id === 556541618) {
+      const middle = p[3 * Math.floor(p.length/6) + 1];
+      for (let i = 0; i < p.length; i += 3) p[i+1] = middle;
+      p[1] += .38;
+    }
+    for (const first of [true, false]) {
+      const i = first ? 0 : p.length-3, j = i + (first ? 3 : -3);
+      const x = p[i], z = p[i+2], h = p[i+1], dx = x - p[j], dz = z - p[j+2], len = Math.hypot(dx,dz);
+      if (len < .01 || h - heightAt(x,z) < .15) continue;
+      for (let t = 2; t <= 10; t += .5) {
+        const a = x + dx * t / len, b = z + dz * t / len, y = heightAt(a,b);
+        if (waterAt(a,b) >= y || (Math.abs(h-y) > .19*t && t < 10) || (d.id === 556541618 && t < 4)) continue;
+        if (first) p.unshift(a, y+.015, b);
+        else p.push(a, y+.015, b);
+        break;
+      }
+    }
+  }
 }
 /** The way up to the footbridge from the platform of the station, OpenStreetMap way 530869956: a flight beside the bridge and a landing across to it, a metre nearer than on the map, clear of the wooden house. */
 function stationStairs() {
@@ -61,16 +120,31 @@ export function heightAt(x: number, z: number) {
 export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
   const e = 2; return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
 }
+/** Drop the kerb to road level at each end of the bridge. */
+export const walkHeight = (d: Deck, i: number) => i === 0 || i === d.pts.length/3-1 ? .006 : .16;
+
 /** Height of a bridge deck at a place, or -Infinity. */
 export function deckAt(x: number, z: number, y: number, slack = 1.1) {
   let best = -Infinity;
   for (const d of W.decks) {
     const b = (d as any).box as number[]; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
     const p = d.pts;
+    // A deck ends square, not on an invisible semicircle beyond the last plank.
+    const n = p.length-3;
+    if ((x-p[0])*(p[3]-p[0]) + (z-p[2])*(p[5]-p[2]) < -1e-6 ||
+        (x-p[n])*(p[n-3]-p[n]) + (z-p[n+2])*(p[n-1]-p[n+2]) < -1e-6) continue;
+    let nearest = d.hw * d.hw, level = -Infinity;
     for (let i = 0; i + 5 < p.length; i += 3) {
-      const ax = p[i], az = p[i + 2], dx = p[i + 3] - ax, dz = p[i + 5] - az, l = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1), ex = x - ax - dx * t, ez = z - az - dz * t;
-      if (ex * ex + ez * ez < d.hw * d.hw) { const h = p[i + 1] + (p[i + 4] - p[i + 1]) * t; if (h < y + slack && h > best) best = h; }
+      const dx = p[i+3] - p[i], dz = p[i+5] - p[i+2], a = x - p[i], b = z - p[i+2];
+      const u = (a*dx + b*dz) / (dx*dx + dz*dz || 1);
+      const t = clamp(u,0,1), dist = (a-dx*t)**2 + (b-dz*t)**2;
+      if (dist >= nearest) continue;
+      nearest = dist;
+      const kerb = d.k === 'road' && dist > (d.rw/2)**2
+        ? walkHeight(d,i/3)*(1-t) + walkHeight(d,i/3+1)*t : 0;
+      level = p[i+1] + (p[i+4]-p[i+1])*t + kerb;
     }
+    if (level < y + slack && level > best) best = level;
   }
   return best;
 }
@@ -119,8 +193,30 @@ function index() {
   for (const [s, , q] of W.fence) if (s < 8) for (let i = 0; i + 3 < q.length; i += 2) addWall(q[i] / 100, q[i + 1] / 100, q[i + 2] / 100, q[i + 3] / 100, -999);
   W.parked = W.parked.filter(c => !CLEAR.some(q => within(q, c[0], c[1])));
   for (const [x, z, a] of W.parked) parkTrunks.push([-1.15, 1.15].map(d => addTrunk(x + Math.cos(a) * d, z + Math.sin(a) * d, .85)));
-  // a low road bridge whose bank could not be raised for the water beside it comes down to the road at that end, instead of standing over it as a step
-  for (const d of W.decks) if (d.k === 'road') { const p = d.pts, n = p.length / 3; for (const e of [0, n - 1]) { const g = heightAt(p[e * 3], p[e * 3 + 2]) + .1, gap = p[e * 3 + 1] - g; if (gap < .2 || gap > 1.5) continue; let l = 0; for (let j = 0; j < n; j++) { const i = e ? n - 1 - j : j, q = e ? i + 1 : i - 1; if (j) l += Math.hypot(p[i * 3] - p[q * 3], p[i * 3 + 2] - p[q * 3 + 2]); p[i * 3 + 1] = Math.min(p[i * 3 + 1], g + l * .085); } } }
+  // The mapped footway runs on the Neman bridge, not on a second deck.
+  // Leave two 1.9 m walks and a single outer railing on each side.
+  const neman = W.decks.find(d => d.id === 675824168);
+  if (neman) {
+    neman.hw = 5.6;
+    neman.rw = 7.4;
+    W.decks = W.decks.filter(d => d.id !== 769252548);
+  }
+  // Meet the approach at the actual end of the asphalt, including low bridges
+  // where the bank could not be raised because of the water beside it.
+  for (const d of W.decks) if (d.k === 'road') {
+    const p = d.pts;
+    for (const end of [0,p.length-3]) {
+      const x = p[end], z = p[end+2], ground = Math.max(heightAt(x,z)+.015, waterAt(x,z)+.18);
+      const gap = p[end+1] - ground;
+      if (gap <= 0 || gap > 1.5) continue;
+      let distance = 0;
+      const step = end ? -3 : 3;
+      for (let i = end; i >= 0 && i < p.length; i += step) {
+        if (i !== end) distance += Math.hypot(p[i]-p[i-step], p[i+2]-p[i-step+2]);
+        p[i+1] = Math.min(p[i+1], ground + distance*.085);
+      }
+    }
+  }
   for (const d of W.decks) { let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (let i = 0; i < d.pts.length; i += 3) { a = Math.min(a, d.pts[i]); c = Math.max(c, d.pts[i]); b = Math.min(b, d.pts[i + 2]); e = Math.max(e, d.pts[i + 2]); } (d as any).box = [a - d.hw, b - d.hw, c + d.hw, e + d.hw]; }
 }
 export interface Near { way: Way; wi: number; k: number; d: number; t: number; x: number; z: number; ux: number; uz: number }
@@ -171,7 +267,12 @@ export function collide(pos: { x: number; z: number }, r: number, y: number, fen
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const c = clamp(j, 0, gn - 1) * gn + clamp(i, 0, gn - 1);
     for (const w of walls[c] ?? []) {
-      if (w[4] === -999 ? !fences || y < w[5] - 1.2 : w[4] < y) continue;
+      if (w[4] === -999) {
+        if (!fences || y < w[5] - 1.2) continue;
+        // A ground fence under the station footbridge must not block the deck.
+        // Elevated guardrails carry their own base and still stop the walker.
+        if (w[5] === -1e9 && y > heightAt(pos.x,pos.z) + 2.4) continue;
+      } else if (w[4] < y) continue;
       const dx = w[2] - w[0], dz = w[3] - w[1], t = clamp(((pos.x - w[0]) * dx + (pos.z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); push(w[0] + dx * t, w[1] + dz * t, r);
     }
     if (posts.stop) for (const t of trunks[c] ?? []) push(t[0], t[1], r + t[2]);
@@ -209,11 +310,36 @@ export function waterAt(x: number, z: number) {
 export const paved: [number, number][][] = [];
 export const onPaved = (x: number, z: number) => paved.some(p => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], c = (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]); if (s && c * s < 0) return false; s = c || s; } return true; });
 export type Surface = 'asphalt' | 'dirt' | 'path' | 'grass' | 'bridge';
-/** What is underfoot. */
+// Use the very triangles that buildPaint draws, including the squares and the
+// pavements that have no centre line. The priority matches the ground shader.
+const materials = ['grass', 'dirt', 'path', 'asphalt'] as const;
+const surfaces: number[][][] = [];
+export function surfaceTriangle(kind: 'asphalt' | 'path' | 'dirt', ax: number, az: number, bx: number, bz: number, cx: number, cz: number) {
+  const u = bx-ax, v = bz-az, w = cx-ax, h = cz-az, det = u*h - v*w;
+  if (Math.abs(det) < 1e-8) return;
+  span(surfaces, Math.min(ax,bx,cx), Math.min(az,bz,cz), Math.max(ax,bx,cx), Math.max(az,bz,cz),
+    [ax, az, h/det, -w/det, -v/det, u/det, materials.indexOf(kind)]);
+}
+function indexSurfaces() {
+  for (const [layer, kind] of [['asph','asphalt'], ['pave','path'], ['dirt','dirt']] as const) {
+    const v = arr<'uint16'>(layer), starts = arr<'uint32'>(layer + '_s');
+    for (let i = 0; i < starts.length-1; i++) {
+      const x = i % W.nch * W.chunk - W.half, z = Math.floor(i / W.nch) * W.chunk - W.half;
+      for (let j = starts[i]*2; j < starts[i+1]*2; j += 6)
+        surfaceTriangle(kind, x+v[j]/100,z+v[j+1]/100, x+v[j+2]/100,z+v[j+3]/100, x+v[j+4]/100,z+v[j+5]/100);
+    }
+  }
+}
 export function surfaceAt(x: number, z: number): Surface {
-  let s: Surface = 'grass';
-  const n = nearestWay(x, z, 9, w => w[0] <= 4), m = nearestWay(x, z, 4, w => w[0] >= 5 && w[0] <= 8);
-  if (n && n.d < n.way[2] / 2 + .2) s = n.way[3] & F.dirt ? 'dirt' : 'asphalt'; else if (m && m.d < m.way[2] / 2 + .3) s = m.way[0] === 5 || m.way[0] === 7 || m.way[3] & F.dirt ? 'dirt' : 'path'; return s === 'grass' && onPaved(x, z) ? 'path' : s;
+  let best = 0;
+  for (const t of surfaces[key(x,z)] ?? []) {
+    if (t[6] <= best) continue;
+    const dx = x-t[0], dz = z-t[1], a = dx*t[2] + dz*t[3], b = dx*t[4] + dz*t[5];
+    if (a < -1e-8 || b < -1e-8 || a+b > 1.00000001) continue;
+    if (t[6] === 3) return 'asphalt';
+    best = t[6];
+  }
+  return materials[best];
 }
 /** A place on the right-hand side of the nearest street, looking along it. */
 export function streetSpot(x: number, z: number, toward?: number, r = 900) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Builder, L, NOISE, U, V3, built, clamp, ctx, hex, material, rng } from './core';
-import { W, arr } from './world';
+import { W, arr, heightAt } from './world';
 import { onSeason } from './sky';
 
 /** Species: pine, birch, linden, maple, spruce, apple, willow, bush, poplar. Heights in metres at scale 1. */
@@ -59,10 +59,16 @@ let P: Float32Array, SK: Uint8Array, ST: Float32Array; const NK = K.length;
 const near: { mesh: THREE.InstancedMesh[]; cap: number }[][] = []; const CN = 128, cw = 7680 / CN; let grid: Uint32Array, gs: Uint32Array;
 export let FAR = { value: 130 };
 export function buildTrees() {
-  const p = arr<'uint16'>('tree_p'), k = arr<'uint8'>('tree_k'); ST = arr<'uint32'>('tree_s') as any; const n = k.length / 2; P = new Float32Array(n * 3); SK = k as any; for (let i = 0; i < n; i++) { P[i * 3] = p[i * 3] / 8 - 3840; P[i * 3 + 1] = (p[i * 3 + 2] - 1000) / 50; P[i * 3 + 2] = p[i * 3 + 1] / 8 - 3840; }
+  const p = arr<'uint16'>('tree_p'), k = arr<'uint8'>('tree_k'); ST = arr<'uint32'>('tree_s') as any; const n = k.length / 2; P = new Float32Array(n * 3); SK = k as any; for (let i = 0; i < n; i++) { P[i * 3] = p[i * 3] / 8 - 3840; P[i * 3 + 2] = p[i * 3 + 1] / 8 - 3840; P[i * 3 + 1] = heightAt(P[i * 3], P[i * 3 + 2]); }
   gs = new Uint32Array(CN * CN + 1); const ci = (i: number) => clamp((P[i * 3 + 2] + 3840) / cw | 0, 0, CN - 1) * CN + clamp((P[i * 3] + 3840) / cw | 0, 0, CN - 1); for (let i = 0; i < n; i++) gs[ci(i) + 1]++; for (let i = 0; i < CN * CN; i++) gs[i + 1] += gs[i]; const o = gs.slice(); grid = new Uint32Array(n); for (let i = 0; i < n; i++) grid[o[ci(i)]++] = i;
-  const full = sprays(), map = full; let twigs: THREE.Texture | null = null; const sway = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vec3 ip = vec3(instanceMatrix[3]); float ph = dot(ip.xz, vec2(.13,.17)); float bend = position.y*position.y*.00022; transformed.x += (sin(uTime*1.1+ph)+.5*sin(uTime*2.3+ph*1.7))*bend; transformed.z += cos(uTime*.9+ph)*bend; transformed += vec3(sin(uTime*3.1+position.x*3.+ph), cos(uTime*2.7+position.z*3.), sin(uTime*3.4+position.y*2.))*.022;`); };
+  const full = sprays(), map = full; let twigs: THREE.Texture | null = null; const sway = (s: any) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec2 ip = instanceMatrix[3].xz;
+      float ph = dot(ip-uWind.zw,vec2(.13,.17));
+      float gust = .65 + .32*sin(ph) + .21*sin(uTime*2.3+ph*1.7);
+      float strength = min(1.,length(uWind.xy)*.12);
+      vec2 wind = uWind.xy / max(1.,length(uWind.xy));
+      transformed.xz += wind * gust * strength * position.y*position.y*.00096;
+      transformed += vec3(sin(uTime*3.1+position.x*3.+ph), cos(uTime*2.7+position.z*3.), sin(uTime*3.4+position.y*2.))*(.004+.028*strength);`); };
   const leafMat = material({ map, vertexColors: true, alphaTest: .42, side: THREE.DoubleSide, roughness: .82, envMapIntensity: .75 }, 'leaf', s => { sway(s); s.uniforms.uLf = LF;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSun; uniform vec4 uLf;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); float lod = max(0., log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv)))*512.)); tx.a *= 1.+lod*.22; diffuseColor.rgb *= tx.rgb*1.5; diffuseColor.a = tx.a;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vMapUv.x < .5) { float lm = dot(diffuseColor.rgb, vec3(.35,.55,.1)); diffuseColor.rgb = mix(diffuseColor.rgb, lm*uLf.rgb, uLf.a); }')

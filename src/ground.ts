@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { crossingLinks } from './roadside';
 import { U, NOISE, ctx, loadImage, material, textureArray } from './core';
-import { W, arr, fell, heights, paved } from './world';
+import { lampHeads, now } from './sky';
+import { W, arr, fell, heights, paved, surfaceTriangle } from './world';
 
 /** Roads, pavements and markings are drawn from above into three squares around the eye, so that the ground carries them without seams. */
 const LEVELS = ctxLevels();
@@ -10,6 +12,7 @@ const rt: THREE.WebGLRenderTarget[] = [], centre = [new THREE.Vector4(), new THR
 export const PAINT = { tP0: { value: null as THREE.Texture | null }, tP1: { value: null as THREE.Texture | null }, tP2: { value: null as THREE.Texture | null }, uP0: { value: centre[0] }, uP1: { value: centre[1] }, tH: { value: null as THREE.Texture | null }, tG: { value: null as THREE.Texture | null } };
 
 function buildPaint() {
+  cover('pave', ...crossingLinks());
   const kinds: [string, THREE.Vector4][] = [['asph', new THREE.Vector4(1, 0, 0, 0)], ['pave', new THREE.Vector4(0, 1, 0, 0)], ['dirt', new THREE.Vector4(0, 0, 1, 0)], ['mark', new THREE.Vector4(0, 0, 0, 1)]];
   for (const [k, c] of kinds) {
     const m = new THREE.ShaderMaterial({ uniforms: { c: { value: c } }, vertexShader: 'void main(){ gl_Position = projectionMatrix*modelViewMatrix*vec4(position.x*655.35, 0., position.y*655.35, 1.); }', fragmentShader: 'uniform vec4 c; void main(){ gl_FragColor = c; }',
@@ -31,7 +34,16 @@ function buildPaint() {
 const COVER = { pave: [0, 1, 0, 0], red: [0, 1, 0, 1], track: [0, 0, 1, 1], worn: [0, .25, .75, 0], line: [0, 0, 0, 1], trackline: [0, 1, 0, 1], mown: [0, .1, 0, 0], apron: [0, 1, 0, 0], tar: [1, 0, 0, 0] };
 /** Covers more pieces of ground, e.g. the square before a landmark: corners in metres, each piece convex. Lines are paint only. */
 export function cover(kind: keyof typeof COVER, ...pieces: [number, number][][]) {
-  const v: number[] = []; for (const p of pieces) { if (!kind.endsWith('line') && kind !== 'apron') paved.push(p); if (kind === 'pave' || kind === 'tar') fell(p); for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0], p[i], p[i + 1]]) v.push(q[0], q[1]); }
+  const v: number[] = [];
+  const surface = kind === 'tar' ? 'asphalt' : kind === 'worn' ? 'dirt' : 'path';
+  for (const p of pieces) {
+    if (!kind.endsWith('line') && kind !== 'apron') paved.push(p);
+    if (kind === 'pave' || kind === 'tar') fell(p);
+    for (let i = 1; i + 1 < p.length; i++) {
+      v.push(...p[0], ...p[i], ...p[i+1]);
+      if (!kind.endsWith('line') && kind !== 'mown') surfaceTriangle(surface, ...p[0], ...p[i], ...p[i+1]);
+    }
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 2)); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Vector4(...COVER[kind]) } }, vertexShader: 'void main(){ gl_Position = projectionMatrix*modelViewMatrix*vec4(position.x, 0., position.y, 1.); }', fragmentShader: 'uniform vec4 c; void main(){ gl_FragColor = c; }', blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); m.frustumCulled = false; paint.add(m);
 }
 export const pave = (p: [number, number][]) => cover('pave', p);
@@ -42,8 +54,29 @@ function draw(i: number, x: number, z: number) {
   const old = r.getRenderTarget(), a = r.getClearAlpha(), c = r.getClearColor(new THREE.Color()); r.setRenderTarget(rt[i]); r.setClearColor(0, 0); r.clear(); r.render(paint, cam); r.setRenderTarget(old); r.setClearColor(c, a);
   centre[i].set(x, z, s, 0);
 }
+// Only nearby lights can form a reflection large enough to see. Reuse the list
+// between frames and fade the last lights before replacing them.
+const lamps = Array.from({ length: 8 }, () => new THREE.Vector4());
+let lampX = Infinity, lampZ = Infinity;
+function nearLights(x: number, z: number) {
+  if (now.dark < .004 || now.wet < .02 || Math.hypot(x - lampX, z - lampZ) < 3) return;
+  lampX = x; lampZ = z;
+  const near: { i: number; d: number }[] = [];
+  for (let i = 0; i < lampHeads.length; i += 3) {
+    const d = Math.hypot(x - lampHeads[i], z - lampHeads[i + 2]);
+    if (d < 80) near.push({ i, d });
+  }
+  near.sort((a, b) => a.d - b.d);
+  const reach = near[lamps.length]?.d ?? 80;
+  lamps.forEach((v, k) => {
+    const l = near[k];
+    if (!l) v.w = 0;
+    else v.set(lampHeads[l.i], lampHeads[l.i + 1], lampHeads[l.i + 2], Math.min(1, (reach - l.d) / 16));
+  });
+}
 let first = true;
 export function updatePaint(x: number, z: number) {
+  nearLights(x, z);
   if (first) { draw(2, 0, 0); first = false; draw(1, x, z); draw(0, x, z); return; }
   for (let i = 0; i < 2; i++) { const s = LEVELS[i].size; if (Math.max(Math.abs(centre[i].x - x), Math.abs(centre[i].y - z)) > s * .13) { const g = s / 32; draw(i, Math.round(x / g) * g, Math.round(z / g) * g); } }
 }
@@ -81,10 +114,30 @@ export async function buildGround() {
   const tH = new THREE.DataTexture(heights() as any, W.n, W.n, THREE.RedFormat, THREE.FloatType); tH.needsUpdate = true; PAINT.tH.value = tH;
   buildPaint();
   groundMat = material({ roughness: 1, envMapIntensity: .85 }, 'ground', s => {
-    Object.assign(s.uniforms, PAINT, { tCol: { value: col }, tNor: { value: nor } });
+    Object.assign(s.uniforms, PAINT, { uLamps: { value: lamps }, tCol: { value: col }, tNor: { value: nor } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vNw = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray tCol, tNor; uniform vec3 uEye; varying vec3 vW, vNw; ${NOISE} ${PAINT_GLSL} vec3 gN; float gR;
+      precision highp sampler2DArray; uniform sampler2DArray tCol, tNor; uniform vec3 uEye; uniform float uTime; uniform vec4 uLamps[8]; varying vec3 vW, vNw; ${NOISE} ${PAINT_GLSL} vec3 gN; float gR;
+      // An expanding ring fades before reaching the edge of its cell.
+      vec2 ring(vec2 p) {
+        vec2 cell = floor(p);
+        float seed = h21(cell);
+        vec2 delta = fract(p) - .32 - .36*vec2(h21(cell+5.),h21(cell+9.));
+        float r = length(delta), age = fract(uTime*(1.2+seed) + seed*17.);
+        float wave = r - age*.32;
+        return delta/max(.012,r) * sin(84.*wave) * (1.-smoothstep(.0,.074,abs(wave))) *
+          (1.-age) * smoothstep(.0,.15,age);
+      }
+      // The half vector is measured against the local road normal. At grazing
+      // angles this makes a long broken streak pointing back towards the eye.
+      float sheen(vec3 ray, vec3 eye, vec3 up, float width) {
+        float d2 = max(.01, dot(ray, ray));
+        vec3 l = ray * inversesqrt(d2);
+        vec3 h = normalize(eye+l);
+        float r = max(0., 1.-dot(up,h));
+        float a = width / (width + r);
+        return a*a * smoothstep(.015,.16,dot(l,up)) / (1. + d2*.003);
+      }
       vec2 gdx, gdy; vec4 cA; vec3 nA; float wA;
       void lay(float l, float sc, float w, vec3 tint){ if (w < .004) return; vec2 q = vW.xz*sc; vec3 c = textureGrad(tCol, vec3(q,l), gdx*sc, gdy*sc).rgb*tint; vec3 n = textureGrad(tNor, vec3(q,l), gdx*sc, gdy*sc).rgb; cA.rgb += c*w; nA += n*w; wA += w; }`)
       .replace('#include <map_fragment>', `
@@ -126,7 +179,39 @@ export async function buildGround() {
       c = mix(c, c*.62, smoothstep(.02,.0,abs(roadEdge-.5)-.42)*asph*.0);
       // from afar the trees' and houses' shade is lost, so the ground goes a little darker
       c *= mix(1., .88, far); diffuseColor.rgb = c;`)
-      .replace('#include <normal_fragment_maps>', 'float nk = mix(1.05, .25, smoothstep(20.,160.,distance(vW,uEye))); normal = normalize((viewMatrix*vec4(normalize(normalize(vNw)+vec3(gN.x,0.,-gN.y)*nk),0.)).xyz); if (uW.y > .02) { float pud = asph*uW.y*smoothstep(.50,.66,n2*.55+vnoise(p*.31+3.)*.5)*(1.-smoothstep(60.,240.,dist)); roughnessFactor = mix(roughnessFactor, .06, pud*(1.-uW.x*.6)); normal = normalize(mix(normal, (viewMatrix*vec4(0.,1.,0.,0.)).xyz, pud*.94)); diffuseColor.rgb *= 1.-.5*pud; }')
+      .replace('#include <normal_fragment_maps>', `
+      float nk = mix(1.05, .25, smoothstep(20.,160.,dist));
+      vec3 roadN = normalize(vNw), detailN = vec3(gN.x,0.,-gN.y)*nk;
+      float film = (asph+.35*pave)*uW.y*(1.-uW.x)*(1.-smoothstep(65.,150.,dist));
+      float pud = 0.;
+      if (film > .01) {
+        float pool = n2*.55 + vnoise(p*.31+3.)*.45 + .05*(n3-.5);
+        pud = film * smoothstep(.49,.65,pool) * (1.-smoothstep(.001,.012,slope));
+        roughnessFactor = mix(roughnessFactor, .105+.045*n3, pud);
+        detailN *= 1.-.95*pud;
+        diffuseColor.rgb *= 1.-.43*pud;
+        if (pud > .015 && uW2.y > .01 && dist < 20.) {
+          vec2 ripple = ring(p*2.7) + ring(p*3.1+8.);
+          detailN.xz += ripple * .085 * uW2.y * pud * (1.-smoothstep(7.,20.,dist));
+        }
+      }
+      normal = normalize((viewMatrix*vec4(normalize(roadN+detailN),0.)).xyz);`)
+      .replace('#include <emissivemap_fragment>', `
+      if (film > .01 && uW.z > .004) {
+        vec3 eye = normalize(uEye-vW), up = normalize(roadN+detailN*.54);
+        float width = mix(.009,.0013,pud), glow = 0.;
+        for (int i=0; i<8; ++i) {
+          if (uLamps[i].w > .001) glow += uLamps[i].w * sheen(uLamps[i].xyz-vW,eye,up,width);
+        }
+        vec3 lights = vec3(1.,.61,.27)*glow*1.65;
+        for (int i=0; i<4; ++i) if (uBp[i].w > .5) {
+          vec3 ray = uBp[i].xyz-vW;
+          float beam = smoothstep(.81,.985,dot(-normalize(ray),uBd[i]));
+          lights += vec3(1.,.9,.71) * beam * sheen(ray,eye,up,width) * 1.4;
+        }
+        float fresnel = pow(1.-clamp(dot(up,eye),0.,1.),3.);
+        totalEmissiveRadiance += lights * uW.z * film * (.2+.8*pud) * (.25+.75*fresnel);
+      }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR*.35+.62, .5, 1.);');
   }, { snow: '(mix(1., .27+.1*n2+.5*smoothstep(.93,.5,texture2D(tP1, puv(p,uP1), 3.).r), asph)*mix(1.,.62,pave)*mix(1.,.72,dirt))', even: 'asph*.72' });
   for (let z = 0; z < W.nch; z++) for (let x = 0; x < W.nch; x++) chunks.push({ x, z, mesh: null, step: 0 });

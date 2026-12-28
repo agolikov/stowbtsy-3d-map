@@ -50,8 +50,17 @@ function keep(r: Run, from: number, to: number, dt: number) {
   bumped -= dt; if (!r.wall) return; const c = r.c, q = along(c, me.x, me.z, from, to), i = Math.floor(q.s), f = q.s - i, a = idx(c, i), b = idx(c, i + 1), edge = r.wall[a] + (r.wall[b] - r.wall[a]) * f; if (q.d < .05) return;
   const px = c.x[a] + (c.x[b] - c.x[a]) * f, pz = c.z[a] + (c.z[b] - c.z[a]) * f, nx = (me.x - px) / q.d, nz = (me.z - pz) / q.d, on = Math.abs(Math.cos(me.h) * nx + Math.sin(me.h) * nz), lim = Math.max(.3, edge - on * 2.3 - Math.sqrt(1 - Math.min(1, on * on)) * .95); if (q.d <= lim) return;
   // no farther out than it is, and back inside gently, for at a sharp bend the wall may come from the side at once
-  const s = Math.sign(me.v) || 1, out = (Math.cos(me.h) * nx + Math.sin(me.h) * nz) * s, back = Math.min(q.d - lim, (Math.max(0, out) * Math.abs(me.v) + 4) * dt); me.x -= nx * back; me.z -= nz * back; if (out <= 0) return; if (out * Math.abs(me.v) > 2.5 && bumped < 0) { events.hit(Math.min(3, out * Math.abs(me.v) * .25)); bumped = .5; }
-  const l = Math.hypot(c.x[b] - c.x[a], c.z[b] - c.z[a]) || 1, onto = ((c.x[b] - c.x[a]) * nx + (c.z[b] - c.z[a]) * nz) / l; if (Math.abs(onto) > .6) { me.v = 0; return; } // the end of the stretch that may be driven, not its side
+  const forward = Math.cos(me.h)*nx + Math.sin(me.h)*nz;
+  const across = Math.cos(me.h)*nz - Math.sin(me.h)*nx;
+  const closing = me.v*forward + me.side*across;
+  const back = Math.min(q.d - lim, (Math.max(0, closing) + 4) * dt);
+  me.x -= nx * back; me.z -= nz * back;
+  if (closing <= 0) return;
+  if (closing > 2.5 && bumped < 0) { events.hit(Math.min(3, closing * .25)); bumped = .5; }
+  // Remove outward slip. Keep the existing gentle steering assist along the barrier.
+  const out = closing / Math.max(.01, Math.hypot(me.v, me.side));
+  if (across * me.side > 0) me.side -= Math.sign(me.side)*Math.min(Math.abs(me.side), closing*Math.abs(across));
+  const l = Math.hypot(c.x[b] - c.x[a], c.z[b] - c.z[a]) || 1, onto = ((c.x[b] - c.x[a]) * nx + (c.z[b] - c.z[a]) * nz) / l; if (Math.abs(onto) > .6) { me.v = me.side = 0; return; } // the end of the stretch that may be driven, not its side
   const way = Math.atan2(c.z[b] - c.z[a], c.x[b] - c.x[a]), turn = Math.cos(way - me.h) < -.5 ? way + Math.PI : way; me.h = wrap(me.h + wrap(turn - me.h) * Math.min(1, dt * 7)); me.v *= Math.max(0, 1 - out * out * dt * 5 - dt * .25);
 }
 /** How far to the right of the driving line somebody is. */

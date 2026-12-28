@@ -10,6 +10,7 @@ export function wake() {
   noise = A.createBuffer(1, A.sampleRate * 3, A.sampleRate); const d = noise.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .96 + w * .04; d[i] = w * .35 + b * 2.2; }
   const loop = (n: string, type: BiquadFilterType, f: number, q = .7, to: AudioNode = out) => { const s = A!.createBufferSource(); s.buffer = noise; s.loop = true; s.loopStart = Math.random(); const fl = A!.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = A!.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(to); s.start(0, Math.random() * 2); loops[n] = { g, f: fl, s }; };
   loop('air', 'bandpass', 420, .5); loop('leaves', 'highpass', 2600, .4); loop('tyre', 'bandpass', 700, .8); loop('train', 'lowpass', 220, .9); loop('town', 'lowpass', 260, .5); loop('rain', 'highpass', 1500, .4); loop('wind', 'bandpass', 300, .9); loop('static', 'bandpass', 2100, .5); loop('pass', 'bandpass', 620, .6, side);
+  loop('scrub', 'bandpass', 1250, 4); loop('spray', 'highpass', 2850, .45);
   // the engine: its own knocks through the body of the car, and beside them a rougher voice of the exhaust that comes in with the pedal
   const bus = A.createGain(), g = A.createGain(), f = A.createBiquadFilter(), body = A.createBiquadFilter(), into = A.createGain(), load = A.createGain(), bite = A.createWaveShaper(), high = A.createBiquadFilter(); bus.gain.value = engineGain(); g.gain.value = load.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = .5; body.type = 'peaking'; body.frequency.value = 118; body.Q.value = .9; body.gain.value = 5; bite.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i - 128) / 128 * 3.4) * .55); high.type = 'bandpass'; high.frequency.value = 900; high.Q.value = .45;
   into.connect(f); f.connect(body); body.connect(g); into.connect(bite); bite.connect(high); high.connect(load); load.connect(g); g.connect(bus); bus.connect(out); const hum = [1, 2.98].map((k, i) => { const o = A!.createOscillator(), v = A!.createGain(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = 100 * k; v.gain.value = 0; o.connect(v); v.connect(bus); o.start(); (o as OscillatorNode & { v: GainNode }).v = v; return o; }); eng = { bus, g, f, load, into, hum };
@@ -45,7 +46,7 @@ function engineOf(k: string) {
 export function tryEngine(k = 'car') { wake(); if (!A || muted) return; const m = MOTOR[k] ?? MOTOR.car, t = A.currentTime, s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(); s.buffer = strokes(MOTOR[k] ? k : 'car'); s.loop = true; f.type = 'lowpass'; f.frequency.value = m.c0 + m.cr * .4; const r = m.lo / m.hz; s.playbackRate.setValueAtTime(r, t); s.playbackRate.linearRampToValueAtTime(r + m.climb * .4 / m.hz, t + .45); s.playbackRate.linearRampToValueAtTime(r, t + 1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(m.gain * 1.2 * engineGain() * all, t + .06); g.gain.setTargetAtTime(0, t + .8, .08); s.connect(f); f.connect(g); g.connect(comp); s.start(t); s.stop(t + 1.3); }
 /** The loudest of the cars and motorcycles that go by; the traffic fills it anew every frame. */
 export const rolling = { k: 0, pan: 0, v: 0 }; export function goesBy(d: number, right: number, v: number) { const k = clamp(Math.abs(v) / 15, 0, 1) * clamp(1 - d / 62, 0, 1) ** 2; if (k > rolling.k) { rolling.k = k; rolling.pan = clamp(right / Math.max(4, d), -1, 1) * .8; rolling.v = Math.abs(v); } }
-interface Heard { mode: string; engine?: 'sport' | 'electric' | 'farm' | 'moto'; v: number; rev: number; gear: number; inside: boolean; gas: boolean; surface: Surface; pedal: boolean; train: number; freight: boolean; trees: number; height: number; rain: number; wind: number; birds: number; dark: number; season: string }
+interface Heard { mode: string; engine?: 'sport' | 'electric' | 'farm' | 'moto'; v: number; rev: number; gear: number; inside: boolean; gas: boolean; surface: Surface; pedal: boolean; train: number; freight: boolean; trees: number; height: number; rain: number; wet: number; white: number; skid: number; wind: number; birds: number; dark: number; season: string }
 let last: Heard | null = null;
 /** Called about once a second while no picture is drawn: the engine idles, nothing goes by, the wind, the rain and the birds go on. */
 export function linger() { if (!last) return; rolling.k = 0; hear(1, { ...last, v: 0, rev: 0, gas: false, pedal: false, train: 1e9 }); }
@@ -53,6 +54,11 @@ let next = 2, clickT = 0, joint = 0, grain = 0, chirr = 1, dog = 30;
 export function hear(dt: number, s: Heard) {
   last = s; if (!A || !eng) return; const v = Math.abs(s.v), t = A.currentTime, soft = s.surface === 'grass' || s.surface === 'dirt', car = s.mode === 'car';
   set('air', clamp(v / 26, 0, 1) ** 1.4 * (car ? s.inside ? .07 : .12 : .34) + .012, 320 + v * 24); set('leaves', .006 + s.trees * .012); set('town', .035); set('tyre', s.mode === 'foot' ? 0 : clamp(v / 14, 0, 1) * (car ? s.inside ? .06 : .1 : .06) * (soft ? 1.8 : 1), (soft ? 330 : 720) + v * (car ? 14 : 60));
+  const wheels = s.mode !== 'foot' ? clamp((v - 1) / 16, 0, 1) : 0;
+  const slip = car && v > 1 ? s.skid : 0, outside = s.inside ? .54 : 1;
+  set('spray', wheels * (s.wet * .105 + s.white * .055) * outside, (s.inside ? 1450 : 2400) - 800 * s.white);
+  set('scrub', slip * outside * (soft ? .12 : .23) * (1 - .6*s.white - .23*s.wet),
+    (soft ? 345 : 970 + 14*v + 68*Math.sin(t*19)) * (1 - .5*s.white));
   const kind = s.engine ?? (car ? 'car' : ''); engineOf(kind); const m = MOTOR[kind];
   if (kind === 'electric') { const f = 130 + s.rev * 560; eng.hum.forEach((o, i) => { o.frequency.setTargetAtTime(f * [1, 2.98][i], t, .06); (o as OscillatorNode & { v: GainNode }).v.gain.setTargetAtTime([.004 + s.rev * .02 + (s.gas ? .008 : 0), s.rev * .006][i], t, .08); }); } else for (const o of eng.hum) (o as OscillatorNode & { v: GainNode }).v.gain.setTargetAtTime(0, t, .06);
   if (m && runs?.s) {
@@ -76,8 +82,12 @@ function bird() { const p = Math.random() * 1.6 - .8, k = Math.random(), g = .00
 export const crackle = (on: boolean) => { if (A || on) set('static', on ? .05 : 0); };
 let foot = false;
 /** One step: the heel, then the sole; the two feet and two steps in a row never sound the same. */
-export const step = (s: Surface, run: boolean, snow = false) => {
+export const step = (s: Surface, run: boolean, snow = false, wet = 0) => {
   foot = !foot; const g = (run ? .16 : .095) * (.85 + Math.random() * .3), k = (foot ? 1.06 : .95) * (.95 + Math.random() * .1), sole = run ? .045 : .075;
+  if (!snow && wet > .1) {
+    burst(0, .06, 1200*k, g*.62*wet, 'bandpass');
+    for (let i=0; i<3; i++) burst(sole+i*.018, .035, 2600+Math.random()*1800, g*.32*wet, 'highpass');
+  }
   if (snow) { for (let i = 0; i < 5; i++) burst(i * .02 + Math.random() * .01, .05, (1500 + i * 260) * k, g * .5, 'bandpass', 2.2); burst(0, .12, 380 * k, g * .7, 'lowpass'); } else if (s === 'grass') { burst(0, .12, 1000 * k, g * .7, 'bandpass', .6); burst(sole, .13, 3600 * k, g * .28, 'highpass'); burst(0, .07, 160, g * .8, 'lowpass'); }
   else if (s === 'dirt') { burst(0, .07, 520 * k, g, 'lowpass'); for (let i = 0; i < 4; i++) burst(sole * .5 + i * .017 + Math.random() * .012, .03, (1700 + Math.random() * 2200) * k, g * .42, 'bandpass', 1.6); } else { burst(0, .045, (s === 'bridge' ? 260 : 400) * k, g * (s === 'bridge' ? 1.7 : 1.15), 'lowpass'); burst(0, .018, 2300 * k, g * .36, 'bandpass'); burst(sole, .05, 1150 * k, g * .3, 'bandpass', .8); }
 };

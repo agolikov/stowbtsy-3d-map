@@ -20,10 +20,11 @@ export const SUN = new THREE.Vector3(Math.cos(1.95) * .8, .62, Math.sin(1.95) * 
 export const U = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, sun: { value: SUN } };
 
 /** The air as the shaders see it: snow, wet, lamps, lit windows; ice, rain, snowfall, daylight; the tint of the grass; the street lamps' light from above; four pairs of headlights. */
-export const AIR = { uW: { value: new THREE.Vector4() }, uW2: { value: new THREE.Vector4() }, uG: { value: new THREE.Vector3(1, 1, 1) }, tLamp: { value: null as THREE.Texture | null }, uBp: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uBd: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 0)) } };
+// Wind in metres per second, its integrated displacement, and broken cloud cover.
+export const AIR = { uWind: { value: new THREE.Vector4() }, uShade: { value: 0 }, uW: { value: new THREE.Vector4() }, uW2: { value: new THREE.Vector4() }, uG: { value: new THREE.Vector3(1, 1, 1) }, tLamp: { value: null as THREE.Texture | null }, uBp: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uBd: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 0)) } };
 export const FOG = { dir: { x: 0, y: 1, z: 0 }, glow: { x: 1, y: 1, z: 1 }, k: { value: .65 } };
 const AIR_GLSL = `
-uniform vec4 uW, uW2, uBp[4]; uniform vec3 uG, uBd[4]; uniform sampler2D tLamp;
+uniform vec4 uW, uW2, uBp[4], uWind; uniform float uShade; uniform vec3 uG, uBd[4]; uniform sampler2D tLamp;
 float airH(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float airN(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(airH(i),airH(i+vec2(1,0)),f.x), mix(airH(i+vec2(0,1)),airH(i+vec2(1,1)),f.x), f.y); }
 vec3 nightLight(vec3 P, vec3 N){ vec2 L = texture2D(tLamp, (P.xz+3840.)/7680.).rg; vec3 o = vec3(1.,.70,.38)*L.r*3.2*(.3+.7*max(N.y,0.))*smoothstep(11.,3.5,P.y-L.g*127.5);
@@ -42,7 +43,14 @@ export function material(p: THREE.MeshStandardMaterialParameters, key: string, p
       vec3 aP = cameraPosition + (vec4(vFogView,0.)*viewMatrix).xyz, aN = (vec4(normal,0.)*viewMatrix).xyz; float aFar = length(vFogView);
       if (uW.y > .01) { float k = uW.y*(${on.wet ?? '1.'})*(.35+.65*smoothstep(.1,.8,aN.y)); diffuseColor.rgb *= 1.-.38*k; roughnessFactor = mix(roughnessFactor, min(roughnessFactor,.42), k); }
       if (uW.x > .01) { float n = airN(aP.xz*1.3)*.6+airN(aP.xz*5.1+aP.y)*.4; n = mix(n,.5,max(smoothstep(30.,220.,aFar),${on.even ?? '0.'})); float up = smoothstep(.38,.72,aN.y+(n-.5)*.3), s = uW.x*(${on.snow ?? '1.'}); float k = up*smoothstep(n*.5,n*.5+.45,s*1.2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74,.78,.84)*(.93+.1*n), k); roughnessFactor = mix(roughnessFactor,.82,k); metalnessFactor *= 1.-k; }
-      #include <lights_physical_fragment>`).replace('#include <opaque_fragment>', `if (uW.z > .004) outgoingLight += diffuseColor.rgb*nightLight(aP, aN)*uW.z*(${on.lit ?? '1.'});\n#include <opaque_fragment>`); };
+      #include <lights_physical_fragment>`).replace('#include <opaque_fragment>', `
+      // Moving shade affects direct sunlight only. Leave the sky fill, windows and lamps alone.
+      if (uShade > .001) {
+        vec2 cloudUV = (aP.xz-uWind.zw)*.0038;
+        float shadow = smoothstep(.36,.74,airN(cloudUV)*.72+airN(cloudUV*2.7)*.28);
+        outgoingLight -= (reflectedLight.directDiffuse+reflectedLight.directSpecular)*shadow*uShade;
+      }
+      if (uW.z > .004) outgoingLight += diffuseColor.rgb*nightLight(aP, aN)*uW.z*(${on.lit ?? '1.'});\n#include <opaque_fragment>`); };
   m.customProgramCacheKey = () => key;
   return m;
 }
@@ -179,7 +187,7 @@ export async function loadBuilt() {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 aC; attribute vec3 iTint; varying vec3 vTint; flat varying float vL, vSn, vWin, vNew; varying vec2 vUv2; float wq(vec3 p){ p=fract(floor(p*4.+.5)*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vL = aC.a; vNew = 0.; if (vL > 127.5) { vL -= 128.; vNew = 2.; } else if (vL > 63.5) { vL -= 64.; vNew = 1.; } vTint = pow(aC.rgb/255., vec3(2.2)); vUv2 = uv; vec3 iT = iTint; vSn = 0.; vWin = .99; if (iT.r > 8.) { iT -= 16.; vSn = 1.; } else if (iT.r < -8.) { iT += 16.; vSn = -1.; } if (vL > 31.5) { vL -= 32.; vTint *= iT; }
+      vL = aC.a; vNew = 0.; if (vL > 127.5) { vL -= 128.; vNew = 2.; } else if (vL > 63.5) { vL -= 64.; vNew = 1.; } vTint = pow(aC.rgb/255., vec3(2.2)); vUv2 = uv; vec3 iT = iTint; vSn = 0.; vWin = .99; if (iT.r > 8.) { iT -= 16.; vSn = 1.; } else if (iT.r < -24.) { iT += 32.; vSn = -2.; } else if (iT.r < -8.) { iT += 16.; vSn = -1.; } if (vL > 31.5) { vL -= 32.; vTint *= iT; }
 #ifdef USE_INSTANCING
  if (vL > 29.5) vWin = wq(instanceMatrix[3].xyz);
 #endif
@@ -198,7 +206,7 @@ export async function loadBuilt() {
         else if (vNew > 1.5) { float q = vUv2.x/.15, w = fwidth(q), id = floor(q), e = abs(fract(q)-.5); float gap = mix(smoothstep(.36-w, .36+w, e), .28, clamp(w*1.6-.25, 0., 1.)); float far = clamp(w*3., 0., 1.); diffuseColor.rgb *= mix(.86+.28*fract(sin(id*12.9)*43.7), 1., far)*mix(.9+.2*fbm(vec2(q*3., vUv2.y*.9+id*3.7)), 1., far); diffuseColor.rgb = mix(diffuseColor.rgb, vTint*vec3(.2,.17,.15), gap); gN.b = .66; }
         if (vL > 29.5) { gN.b = .07; } else if (vL > 28.5) { gN.b = .5; glowK = uW.z*3.2; } else if (vL > 27.5) { gN.b = .86; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16,.14,.115), .3*vnoise(vUv2*9.)); }
         else if (vL > 26.5) { float q = vUv2.y*34.; float w = fwidth(q); float ln = mix(smoothstep(.3-w,.3+w,abs(fract(q)-.5)), .4, clamp(w*1.4,0.,1.)); diffuseColor.rgb = mix(vec3(.004), vTint, ln); gN.b = .3; metalK = .6*ln; }
-        else if (vL > 25.5) { vec2 q = vUv2; vec3 red = vTint; float band = step(.3,q.y)*step(q.y,.46); diffuseColor.rgb = mix(red, q.x < .45 ? vec3(.42,.41,.4) : vec3(.4,.09,.01), band); diffuseColor.rgb *= .6+.4*abs(fract(q.x*11.)-.5)*abs(fract(q.y*9.)-.5)*4.; glowK = .04+uW.z*step(vSn,-.5)*1.6; gN.b = .06; }
+        else if (vL > 25.5) { vec2 q = vUv2; vec3 red = vTint; float band = step(.3,q.y)*step(q.y,.46); diffuseColor.rgb = mix(red, q.x < .45 ? vec3(.42,.41,.4) : vec3(.4,.09,.01), band); diffuseColor.rgb *= .6+.4*abs(fract(q.x*11.)-.5)*abs(fract(q.y*9.)-.5)*4.; glowK = .04+uW.z*step(vSn,-.5)*1.6 + step(vSn,-1.5)*1.9*(1.-band); gN.b = .06; }
         else if (vL > 24.5) { vec2 q = vUv2; float two = step(.5,vTint.g); vec2 c = two > .5 ? vec2(fract(q.x*2.)-.5, (q.y-.55)*1.05) : vec2((q.x-.5)*2., (q.y-.5)*2.)*.52; float r = length(c); float bowl = smoothstep(.47,.44,r); diffuseColor.rgb = mix(two > .5 ? vec3(.035,.038,.042) : vec3(.07), vec3(.5,.52,.55)*(.35+1.3*r)*(.8+.35*step(.5,fract(q.x*(two > .5 ? 14. : 9.)))), bowl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78,.81,.85), smoothstep(.17,.13,r)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), two*smoothstep(.025,.0,abs(r-.2))); gN.b = .05; metalK = .55*bowl; glowK = .04+uW.z*step(vSn,-.5)*3.; }
         else if (vL > 23.5) { gN.b = .1; metalK = 1.; }
         else if (vL > 22.5) { float d = smoothstep(.62,.16,vUv2.y)*(.35+.65*fbm(vUv2*vec2(2.2,5.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.165,.125), d*.42); gN.b = mix(.13,.75,d); metalK = .28*(1.-d); }

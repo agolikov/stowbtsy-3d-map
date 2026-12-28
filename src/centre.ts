@@ -1,6 +1,7 @@
 import { Builder, FRESH, L, V3, hash2, hex } from './core';
 import { addTrunk, addWall, heightAt, insideOf, onRoad } from './world';
 import { Fr, P2, WHITE, arch2, bench, dirOf, facet, frame, pierced, rect, thuja } from './shapes';
+import { dandelion } from './culture';
 import { cover } from './ground';
 import { lampHeads } from './sky';
 import { hang, words } from './letters';
@@ -24,14 +25,25 @@ export function centre(B: Builder) {
   for (const [i, q] of ([[-373.5, -232.2], [-305.5, -167.7], [-553.2, -387.6]] as P2[]).entries()) { cover('pave', disc(q, 6)); bed(B, q, 2.7, i + 5, [0xe04a5a, 0xf2c640, 0xf4f2ec, 0x8a4fa8]); for (let k = 0; k < 4; k++) { const t = k * 1.5708 + .78, e: P2 = [q[0] + Math.cos(t) * 5, q[1] + Math.sin(t) * 5]; if (free(e, .8)) bench(B, e[0], e[1], t + Math.PI / 2, hex(0xb98a56), IRON); } }
   // a rockery with thujas
   { const c: P2 = [-440, -268]; for (let i = 0; i < 16; i++) { const t = i * 2.4, d = 1 + i * .22, q: P2 = [c[0] + Math.cos(t) * d - 6, c[1] + Math.sin(t) * d + 1]; if (!free(q, .8)) continue; const y = heightAt(...q), r = .25 + hash2(i, 4) * .4; if (i % 4 === 1) thuja(B, q[0], q[1], 1.4 + r * 2, .28); else B.lathe(q[0], y - .15, q[1], [[r, 0], [r * 1.1, r * .5], [r * .6, r], [.001, r * 1.1]], 6, L.panel, hex(i % 3 ? 0x9a958c : 0x8a7468), t, false); } }
-  // the painted end of No. 11: our own picture after the real subject, a girl above the river
-  { const p: P2 = [-589.1, -359.6], a = Math.atan2(9.4, 10.1), f = frame(B, p[0], p[1], a, heightAt(...p)), g = f.face(0, 0, Math.PI); hang('мурал11', g.at(0, 2.6, .12), g.yaw, 11.6, 22.6, mural, .02, 32); }
+  // the painted ends of Nos. 7 and 11: our own pictures after the real subjects, a girl above the river, and a stork over a hut by the water
+  for (const [key, x, z, dz, dx, draw] of [['мурал7', -464.6, -245.1, 10.1, 11.8, mural], ['мурал11', -589.1, -359.6, 9.4, 10.1, stork]] as [string, number, number, number, number, typeof mural][]) { const f = frame(B, x, z, Math.atan2(dz, dx), heightAt(x, z)), g = f.face(0, 0, Math.PI); hang(key, g.at(0, 1.6, .12), g.yaw, 11.8, 23.6, draw, .02, 30); }
+  dandelion(B, -743, -564.9, 2.3, 5.4);
   park(B); gateway(B); brama(B); panel(B);
 }
 const mural = (c: CanvasRenderingContext2D, w: number, h: number) => {
   const P = (f: string, ...p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i] * w, p[i + 1] * h); c.fill(); }, O = (f: string, x: number, y: number, a: number, b: number) => { c.fillStyle = f; c.beginPath(); c.ellipse(x * w, y * h, a * w, b * h, 0, 0, 7); c.fill(); };
   const s = c.createLinearGradient(0, 0, 0, h * .7); s.addColorStop(0, '#2f7f86'); s.addColorStop(1, '#f0d9a0'); c.fillStyle = s; c.fillRect(0, 0, w, h); O('#f6e7b4', .76, .16, .13, .062); P('#5f9a86', 0, .5, .25, .44, .55, .49, .8, .43, 1, .48, 1, 1, 0, 1); P('#3f7f5c', 0, .6, .4, .55, .7, .6, 1, .54, 1, 1, 0, 1); P('#7fc0d0', .5, .58, .56, .58, .8, .7, .55, .82, .9, 1, .2, 1, .3, .82, .6, .7); P('#2f6448', 0, .78, .2, .74, .32, .86, .22, 1, 0, 1); P('#2f6448', 1, .74, .86, .8, .84, .92, .96, 1, 1, 1);
   O('#7a4a2a', .4, .38, .19, .115); P('#7a4a2a', .23, .38, .57, .38, .62, .66, .5, .6, .3, .6, .18, .66); O('#f0c8a4', .4, .39, .125, .075); P('#f0c8a4', .35, .44, .45, .44, .46, .52, .34, .52); P('#f4f1e6', .34, .5, .46, .5, .64, .58, .7, .84, .12, .84, .18, .58); P('#b5322a', .36, .5, .44, .5, .43, .84, .37, .84); for (let i = 0; i < 9; i++) { c.fillStyle = '#b5322a'; for (const x of [.22, .58]) c.fillRect((x + (i % 2) * .02 - .01) * w, (.6 + i * .025) * h, w * .03, h * .012); } for (let i = 0; i < 9; i++) { const t = Math.PI * (1.08 + i * .105); O(['#4f7fd0', '#f4f1e6', '#e8b43a'][i % 3], .4 + Math.cos(t) * .165, .372 + Math.sin(t) * .085, .04, .02); } for (const x of [.355, .445]) O('#2f3a40', x, .39, .014, .0065); O('#c0564a', .4, .425, .028, .006);
+};
+const stork = (c: CanvasRenderingContext2D, w: number, h: number) => {
+  const P = (f: string, ...p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i] * w, p[i + 1] * h); c.fill(); }, O = (f: string, x: number, y: number, a: number, b: number, t = 0) => { c.fillStyle = f; c.beginPath(); c.ellipse(x * w, y * h, a * w, b * h, t, 0, 7); c.fill(); };
+  const s = c.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#14564c'); s.addColorStop(.7, '#1f7a66'); s.addColorStop(1, '#7fc49a'); c.fillStyle = s; c.fillRect(0, 0, w, h);
+  // a window onto the forest, the hut and its reflection
+  P('#dfe9d2', .1, .3, .94, .27, .94, .68, .1, .7); P('#a9d3da', .13, .312, .91, .284, .91, .67, .13, .688); for (let i = 0; i < 13; i++) { const x = .13 + i * .062, t = .37 + (i * 37 % 11) * .006; P(i % 2 ? '#1f5a3f' : '#2c6e49', x, .55, x + .045, t, x + .09, .55); } P('#5f9a58', .13, .53, .5, .51, .91, .54, .91, .59, .13, .59); P('#4f94ad', .13, .58, .91, .57, .91, .67, .13, .688); P('#8a5a36', .42, .47, .74, .47, .74, .55, .42, .55); P('#c9a24a', .36, .478, .47, .405, .7, .405, .8, .478); P('#f4e3a0', .48, .49, .55, .49, .55, .52, .48, .52, .48, .49); P('#f4e3a0', .61, .49, .68, .49, .68, .52, .61, .52); P('#5f6f62', .42, .585, .74, .582, .7, .635, .46, .637);
+  // the stork, wings up
+  P('#f7f6ef', .3, .19, .62, .155, .66, .19, .5, .225, .34, .22); P('#f7f6ef', .4, .185, .2, .07, .5, .1, .58, .17); P('#20262a', .2, .07, .1, .085, .27, .125, .31, .135); P('#f7f6ef', .52, .17, .7, .06, .74, .11, .62, .18); P('#20262a', .7, .06, .84, .05, .78, .1, .73, .115); c.strokeStyle = '#f7f6ef'; c.lineWidth = w * .035; c.lineCap = 'round'; c.beginPath(); c.moveTo(w * .63, h * .175); c.quadraticCurveTo(w * .75, h * .17, w * .78, h * .15); c.stroke(); O('#f7f6ef', .79, .147, .032, .014); P('#d2452c', .81, .143, .95, .152, .81, .154); c.strokeStyle = '#d2452c'; c.lineWidth = w * .013; for (const d of [0, .03]) { c.beginPath(); c.moveTo(w * .34, h * (.2 + d * .3)); c.lineTo(w * .12, h * (.215 + d * .3)); c.stroke(); }
+  // white flowers below
+  for (let i = 0; i < 26; i++) { const x = .04 + (i * .618 % 1) * .92, y = .77 + i / 26 * .2, r = .024 + i % 3 * .007; c.strokeStyle = '#2f7a4a'; c.lineWidth = w * .008; c.beginPath(); c.moveTo(x * w, y * h); c.lineTo((x + .01) * w, h); c.stroke(); for (let k = 0; k < 6; k++) O('#fbfbf4', x + Math.cos(k * 1.047) * r, y + Math.sin(k * 1.047) * r * .5, r * .55, r * .28); O('#f0c23c', x, y, r * .42, r * .21); }
 };
 /** The Park of Friendship of Peoples: the fountain, benches round it, a playground. */
 function park(B: Builder) {

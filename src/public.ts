@@ -196,7 +196,6 @@ export function kinder(B: Builder, b: Bld, p: P2[], _f: Fr, _hl: number, _hw: nu
 interface Shop { floors: number; F?: number; front: number[]; tone: number; second?: number; lay?: number; glass?: number; rail: number; text: [string, string][]; roof?: [number, number, number?]; bars?: number; upper?: boolean }
 /** Shops: a front of glass below a coloured band with the names on it, windows above. */
 const SHOPS: Record<number, Shop> = {
-  443449858: { floors: 2, F: 3.7, front: [2, 3], tone: 0x6cc04a, second: 0xeef2ea, lay: RAW.siding, rail: 0x4fa03a, text: [['FIX PRICE', '#ffffff'], ['РАДИУС', '#ffffff'], ['OZON', '#ffffff']], roof: [0x7a3a34, .3, 6], glass: 1 },
   48186875: { floors: 1, F: 3.6, front: [1, 2], tone: 0x4a4542, rail: 0x2f2c2a, text: [['АЛЕСЯ', '#f0c04a']], roof: [0x5a2f2a, .45] },
   780282950: { floors: 1, F: 5.2, front: [1, 0], tone: 0x55585c, second: 0x3d4044, lay: RAW.siding, rail: 0x2a2c2f, text: [['ДОБРОНОМ', '#f0a020'], ['PON-PAUSE', '#b8d84a']] },
   48187558: { floors: 2, F: 3.9, front: [0, 1], tone: 0xf1efe8, second: 0x7a5442, rail: 0x7a5442, text: [['НЁМАН', '#ffffff'], ['TASTY BURGER', '#f0c04a']], glass: 1 },
