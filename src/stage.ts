@@ -69,3 +69,8 @@ export function render(dt: number) {
     // a passing slowdown should not cost the picture for good, but a slow computer should not swing to and fro
     fastFor = perf.tier && perf.ms < 18 && scale > .95 ? fastFor + 1 : 0; if (fastFor > 4 && comebacks < 4) { fastFor = 0; comebacks++; setTier(perf.tier - 1); } }
 }
+/** One sharp picture for `f` to copy at once: a slow computer draws the street small, but what is kept should not be. Then the street goes on as it was. */
+export function sharp(f: () => void) {
+  const w = innerWidth, h = innerHeight, want = Math.min(3, Math.sqrt(2.1e6 / (w * h))), r = ctx.renderer; if (r.getPixelRatio() > want * .95) { f(); return; }
+  r.setPixelRatio(want); r.setSize(w, h, false); composer.setPixelRatio(want); composer.setSize(w, h); grade.material.uniforms.px.value.set(1 / (w * want), 1 / (h * want)); render(0); f(); resize(); render(0);
+}

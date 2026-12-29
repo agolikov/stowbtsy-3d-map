@@ -54,14 +54,15 @@ export function buildTraces() {
       attribute vec3 speed; attribute vec4 puff; uniform float clock, scale;
       uniform vec4 sky; varying vec4 tint;
       void main(){
-        float age = max(0.,clock-puff.x), dust = puff.y;
-        float f = min(1.,age/mix(.39,.92,dust));
+        float age = max(0.,clock-puff.x), dust = min(puff.y,1.), smoke = step(1.5,puff.y);
+        float f = min(1.,age/mix(mix(.39,.92,dust),1.5,smoke));
         vec3 p = position + speed*age;
-        p.y -= mix(4.9,.55,dust)*age*age;
+        p.y -= mix(4.9,.55,dust)*age*age*(1.-smoke);
         vec4 mv = viewMatrix*vec4(p,1.);
         gl_Position = projectionMatrix*mv;
         gl_PointSize = clamp(scale*(.045+f*mix(.27,.75,dust))*puff.w/max(1.,-mv.z),1.,96.);
         vec3 c = mix(vec3(.69,.78,.9),vec3(.52,.36,.19),dust);
+        c = mix(c,vec3(.8,.81,.82),smoke);
         tint = vec4(c*(.09+.84*sky.w),puff.z*(1.-f)*smoothstep(.6,2.,-mv.z));
         if (f >= 1. || puff.z == 0.) gl_Position = vec4(2.,2.,2.,1.);
       }`,
@@ -102,12 +103,12 @@ export function footprint(m: Contact, right: boolean) {
 const wheels = [new THREE.Vector2(), new THREE.Vector2()];
 let connected = false, distance = 0;
 export function breakTrail() { connected = false; distance = 0; }
-export function wheelTrail(m: Contact, rear: number, halfTrack: number, width: number, skid: number) {
+export function wheelTrail(m: Contact, rear: number, halfTrack: number, width: number, skid: number, /** of the tyres, in a drift */ smoke = 0) {
   if (!marks || m.air || m.surface === 'bridge') { breakTrail(); return; }
   const c = Math.cos(m.h), s = Math.sin(m.h), x = m.x+c*rear, z = m.z+s*rear;
   const dirt = m.surface === 'dirt', soft = dirt || m.surface === 'grass';
   const amount = now.white > .15 ? .42 : -Math.max(dirt ? .32 : soft ? .15 : .15*now.wet, .47*skid);
-  const spray = Math.max(now.white, now.wet, soft ? .68 : 0) * clamp((Math.abs(m.v)-3)/12,0,1);
+  const burn = smoke * (1-now.white) * (1-now.wet*.8) > .3, spray = burn ? smoke : Math.max(now.white, now.wet, soft ? .68 : 0) * clamp((Math.abs(m.v)-3)/12,0,1);
   if (Math.abs(amount) < .045 && spray < .01) { breakTrail(); return; }
   const d = Math.hypot(x+s*halfTrack-wheels[0].x,z-c*halfTrack-wheels[0].y);
   if (connected && d < (ctx.low ? .55 : .32)) return;
@@ -117,13 +118,13 @@ export function wheelTrail(m: Contact, rear: number, halfTrack: number, width: n
     if (connected && d < 3) {
       strip(w.x,w.y,px,pz,m.y,width,amount,distance,distance+d);
       if (spray > .01 && !ctx.low) {
-        const dust = soft && now.white < .1 && now.wet < .25;
+        const dust = !burn && soft && now.white < .1 && now.wet < .25;
         const outward = side*(.2+random()*1.1), along = -m.v*(.04+random()*.09);
         origin.setXYZ(drop,px,groundAt(px,pz,m.y+.45)+.09,pz);
         speed.setXYZ(drop,c*along-s*outward+now.wind[0]*.15,.55+random()*(dust ? .85 : 1.85),s*along+c*outward+now.wind[1]*.15);
-        puff.setXYZW(drop,U.time.value,+dust,spray*(dust ? .27 : .45),.65+random()*.8);
+        puff.setXYZW(drop,U.time.value,burn ? 2 : +dust,spray*(burn ? .27 : dust ? .27 : .45),(burn ? 4 : .65)+random()*(burn ? 2.5 : .8));
         origin.needsUpdate = speed.needsUpdate = puff.needsUpdate = true;
-        drop = (drop+1)%CLOUD; mistUntil = U.time.value+1;
+        drop = (drop+1)%CLOUD; mistUntil = U.time.value+2;
       }
     }
     w.set(px,pz);

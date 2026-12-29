@@ -105,3 +105,6 @@ export const cheer = () => { [523, 659, 784, 1047].forEach((f, i) => tone(i * .1
 export const found = () => { tone(0, 523, 523, .5, .05, 'triangle'); tone(.12, 659, 659, .5, .05, 'triangle'); tone(.24, 784, 784, .9, .05, 'triangle'); };
 export const thunder = (far: number) => { for (let i = 0; i < 6; i++) burst(far + i * .33 + Math.random() * .3, 1.1 + Math.random(), 90 + Math.random() * 130, .5 / (1 + i * .5), 'lowpass'); };
 export const door = () => { burst(0, .09, 300, .5, 'lowpass'); burst(.05, .05, 1700, .12, 'bandpass'); };
+
+/** A camera: the blade opens and closes. */
+export const shutter = () => { burst(0, .035, 3200, .2, 'bandpass', .8); burst(.075, .05, 2100, .16, 'bandpass', .8); };

@@ -1,11 +1,11 @@
 /** Metres and seconds in the frame of the car. Positive side speed is to the right. */
 interface Chassis {
-  wb: number; pull: number; top: number; acc: number; pow: number; hold: number; soft: number;
+  wb: number; pull: number; top: number; acc: number; pow: number; hold: number; soft: number; /** made to drift: how readily, 0 or nothing for a car that is not */ drift?: number;
 }
 interface Motion { v: number; side: number; steer: number; roll: number; nose: number; air: boolean }
 interface Controls { x: number; turn: number | null; y: number; brake: boolean }
 export function suspension() {
-  return { rollRate: 0, pitchRate: 0, skid: 0, turn: 0, lateral: 0, drive: 0 };
+  return { rollRate: 0, pitchRate: 0, skid: 0, turn: 0, lateral: 0, drive: 0, /** 0 or 1: the rear is out and the driver keeps it there */ drift: 0, turnedBy: 0 };
 }
 type Suspension = ReturnType<typeof suspension>;
 const limit = (x: number, max: number) => Math.min(max, Math.max(-max, x));
@@ -44,6 +44,8 @@ export function drive(m: Motion, s: Suspension, car: Chassis, input: Controls,
     if (!pedal && speed < .1 && Math.abs(slope) < .4) forward = 0;
   }
 
+  if (slide(m, s, car, input, force, slope, grip, rolling, dt)) return springs(m, s, car, dt);
+
   const maxTurn = Math.min(easy ? .7 : .6, 7.4 * hold * car.wb / Math.max(4, v * v));
   const wheel = input.turn !== null;
   const target = wheel ? limit(input.turn! * .62, maxTurn) : input.x * maxTurn;
@@ -68,18 +70,45 @@ export function drive(m: Motion, s: Suspension, car: Chassis, input: Controls,
   if (!m.air && Math.abs(m.side) < .001) m.side = 0;
   if (!m.air && Math.abs(m.v) < .001) m.v = 0;
 
-  // Damped body springs. The model's nose rises about +Z, the outer wheels compress.
-  const load = Math.min(1.3, Math.max(.7, car.wb / 2.7));
-  const hz = 12 / load;
-  s.lateral = lateral;
-  s.drive = force;
-  s.rollRate += ((limit(lateral * .0052 * load, .06) - m.roll) * hz * hz - 1.42 * hz * s.rollRate) * dt;
-  s.pitchRate += ((limit(force * .0045, .04) - m.nose) * hz * hz - 1.32 * hz * s.pitchRate) * dt;
-  m.roll += s.rollRate * dt;
-  m.nose += s.pitchRate * dt;
+  s.turnedBy = angle; s.lateral = lateral; s.drive = force;
   const scrub = Math.max(Math.abs(m.side) / 3, (Math.hypot(force, lateral) / (9.81 * hold) - .78) * 3, lock);
   s.skid = follow(s.skid, m.air ? 0 : Math.min(1, scrub) * Math.min(1, speed / 4), 12, dt);
-  return angle;
+  return springs(m, s, car, dt);
+}
+
+const ENTER = 6, LEAVE = 3.5;
+/** A drift, for a car made to: the hand brake with the wheel turned breaks the rear loose, the throttle keeps it out.
+ * The wheel sets the angle: into the bend for more of it, straight for less, the other way swings the car over to the other side.
+ * Works with the speed along the path and the angle between it and the nose, so it neither gains speed by itself nor spins round. */
+function slide(m: Motion, s: Suspension, car: Chassis, input: Controls, force: number, slope: number, grip: number, rolling: number, dt: number) {
+  const x = limit(input.turn ?? input.x, 1), gas = input.y > .05, speed = Math.hypot(m.v, m.side);
+  if (!car.drift || m.air || m.v < LEAVE) { s.drift = 0; return false; }
+  if (!s.drift && input.brake && Math.abs(x) > .25 && m.v > ENTER) s.drift = 1;
+  if (!s.drift) return false;
+  // positive when the nose points to the right of the path
+  const at = Math.atan2(-m.side, m.v), want = gas || input.brake ? x * .58 + Math.sign(at || x) * .05 : 0;
+  if (Math.abs(at) < .09 && Math.abs(want) < .1) { s.drift = 0; return false; }
+  const to = follow(at, want, (gas || input.brake ? 3.4 : 5) * car.drift, dt), a = Math.abs(to);
+  // The rear tyres spin: they push less, and what goes sideways slows the car.
+  const push = force > 0 ? force * .62 : force, scrub = (1 + .2 * speed) * Math.sin(a) / .46;
+  const v = Math.max(0, speed + ((push - slope) * Math.cos(to) - scrub - rolling) * dt);
+  s.lateral = 10.5 * Math.sqrt(grip) * limit(to / .42, 1) * Math.min(1, speed / 7);
+  const bend = s.lateral / Math.max(4, speed) * dt;
+  m.v = v * Math.cos(to); m.side = -v * Math.sin(to); s.turnedBy = bend + to - at; s.turn = s.turnedBy / dt; s.drive = push;
+  // the front wheels look where the car really goes
+  m.steer = follow(m.steer, limit(-to * .9 + x * .12, .6), 11, dt);
+  s.skid = follow(s.skid, Math.min(1, .35 + a * 1.6), 12, dt);
+  return true;
+}
+
+/** Damped body springs. The model's nose rises about +Z, the outer wheels compress. */
+function springs(m: Motion, s: Suspension, car: Chassis, dt: number) {
+  const load = Math.min(1.3, Math.max(.7, car.wb / 2.7)), hz = 12 / load;
+  s.rollRate += ((limit(s.lateral * .0052 * load, .06) - m.roll) * hz * hz - 1.42 * hz * s.rollRate) * dt;
+  s.pitchRate += ((limit(s.drive * .0045, .04) - m.nose) * hz * hz - 1.32 * hz * s.pitchRate) * dt;
+  m.roll += s.rollRate * dt;
+  m.nose += s.pitchRate * dt;
+  return s.turnedBy;
 }
 
 /** Resolve only the closing part of the velocity. Sliding along a wall preserves tangent speed. */
