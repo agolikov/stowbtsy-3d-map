@@ -81,11 +81,11 @@ function seatView(r: Ride) {
   ctx.scene.add(g); return seat = { key, g, steer, grip, arms, held, off: autoHands() ? 1 : 0, who };
 }
 /** How each kind of car drives: the length between its axles, the circles that bump, its pull and its speed. */
-interface Drive { wb: number; pts: number[]; r: number; pull: number; top: number; acc: number; pow: number; hold: number; soft: number; k: number; drift?: number }
-/** Those unlike the rest: strongest pull, power, top speed, hold on the road, how much soft ground slows them, how far its gears are spread. */
-const ODD: Record<string, Partial<Drive>> = { lambo: { acc: 10, pow: 275, top: 74, hold: 1.5, k: 1.75, drift: 1 }, tesla: { acc: 9, pow: 200, top: 60, hold: 1.25, k: 1.5 }, tractor: { acc: 2.4, pow: 24, top: 10, soft: .12, hold: .8, k: .27 } };
+interface Drive { wb: number; pts: number[]; r: number; pull: number; top: number; acc: number; pow: number; hold: number; soft: number; k: number; drift?: number; park?: number }
+/** Those unlike the rest: strongest pull, power, top speed, hold on the road, how much soft ground slows them, how far its gears are spread; `drift` for the one with driven rear wheels, `park` for a hand brake on all four. */
+const ODD: Record<string, Partial<Drive>> = { lambo: { acc: 10, pow: 275, top: 74, hold: 1.5, k: 1.75, park: 1 }, bimmer: { acc: 6.4, pow: 140, top: 66, hold: 1.1, k: 1.6, drift: 1 }, tesla: { acc: 9, pow: 200, top: 60, hold: 1.25, k: 1.5 }, tractor: { acc: 2.4, pow: 24, top: 10, soft: .12, hold: .8, k: .27 } };
 /** The voice of the engine one sits on or in. */
-export const engine = () => me.mode === 'bike' ? moto() ? 'moto' as const : undefined : me.mode !== 'car' || !me.ride ? undefined : ({ lambo: 'sport', tesla: 'electric', tractor: 'farm', truck: 'farm', bus: 'farm' } as const)[me.ride.kind as 'lambo']; const drives = new Map<string, Drive>();
+export const engine = () => me.mode === 'bike' ? moto() ? 'moto' as const : undefined : me.mode !== 'car' || !me.ride ? undefined : ({ lambo: 'sport', bimmer: 'six', tesla: 'electric', tractor: 'farm', truck: 'farm', bus: 'farm' } as const)[me.ride.kind as 'lambo']; const drives = new Map<string, Drive>();
 export function driveOf(kind: string): Drive { let d = drives.get(kind); if (!d) { const s = shapeOf(kind), p = spanOf(kind), r = p.w / 2 + .01, n = Math.max(3, Math.ceil((p.x1 - p.x0 - 2 * r) / 1.6) + 1), big = kind === 'bus' || kind === 'truck'; drives.set(kind, d = { wb: kind === 'truck' ? 5.2 : s.xf - s.xb, pts: Array.from({ length: n }, (_, i) => p.x0 + r + (p.x1 - p.x0 - 2 * r) * i / (n - 1)), r, pull: big ? .42 : kind === 'van' ? .74 : kind === 'sedan' ? .78 : kind === 'suv' ? 1.05 : 1, top: big ? 24 : kind === 'sedan' || kind === 'van' ? 33 : 40, acc: 4.4, pow: 62, hold: 1, soft: 1, k: 1, ...ODD[kind] }); } return d; }
 export const chassis = suspension();
 /** Easy handling, or as the car really is; friends in one race all drive the easy way. The autopilot has its own hands and knows only the real car. */

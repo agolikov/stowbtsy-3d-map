@@ -17,6 +17,7 @@ export const THEMES: Record<string, Theme> = {
   bus: { ...plain, low: [.4, .42, .45], trim: [L.plain, [.26, .27, .3]], seat: [.2, .3, .48], screen: 'set' }, cabover: { ...plain, low: [.38, .37, .35], trim: [L.plain, [.25, .25, .26]], screen: 'set' },
   lambo: { ...plain, pad: [.13, .13, .14], low: [.17, .17, .185], trim: [L.plain, [.1, .1, .11]], line: [.95, .55, .06], seat: [.15, .15, .165], roof: [.17, .17, .18], stitch: [.98, .6, .08], wheel: 'flat', dials: 'sport' },
   tesla: { ...plain, pad: [.24, .24, .25], low: [.84, .83, .81], trim: [L.planks, [.62, .46, .32]], line: [.8, .8, .82], seat: [.86, .85, .83], roof: [.8, .79, .77], wheel: 'two', dials: 'none', screen: 'wide' },
+  bimmer: { ...plain, pad: [.13, .13, .135], low: [.17, .165, .16], trim: [L.planks, [.3, .17, .1]], line: [.7, .71, .73], seat: [.2, .17, .15], roof: [.62, .6, .57], stitch: [.45, .4, .36] },
   tractor: { ...plain, pad: [.17, .17, .18], low: [.34, .35, .36], trim: [L.plain, [.2, .2, .21]], seat: [.12, .12, .13], wheel: 'old', dials: 'old', screen: 'set' },
 };
 export const themeOf = (kind: string) => THEMES[kind === 'truck' ? 'cabover' : kind] ?? plain;

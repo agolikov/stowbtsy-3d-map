@@ -75,16 +75,29 @@ test('easy handling turns tighter, stops sooner and runs straight again at once,
 });
 
 test('a car made to drift is held in it by the throttle, swings over and straightens; another car is not', () => {
-  const lambo = { ...car, acc: 10, pow: 275, top: 74, hold: 1.5, drift: 1 }, angle = (m: { v: number; side: number }) => Math.atan2(-m.side, m.v);
+  const bimmer = { ...car, wb: 2.83, acc: 6.4, pow: 140, top: 66, hold: 1.1, drift: 1 }, angle = (m: { v: number; side: number }) => Math.atan2(-m.side, m.v);
   for (const easy of [true, false]) for (const sign of [-1, 1]) for (const v of [8, 16, 30]) {
-    const m = start(v), s = suspension(), go = (n: number, x: number, brake = false, y = 1) => { let h = 0; for (let i = 0; i < n; i++) h += drive(m, s, lambo, { x: x*sign, turn: null, y, brake }, 1, 0, 0, dt, easy); return h*sign; };
+    const m = start(v), s = suspension(), go = (n: number, x: number, brake = false, y = 1) => { let h = 0; for (let i = 0; i < n; i++) h += drive(m, s, bimmer, { x: x*sign, turn: null, y, brake }, 1, 0, 0, dt, easy); return h*sign; };
     go(20, 1, true); const turned = go(180, 1);
     assert.ok(s.drift === 1 && angle(m)*sign > .5 && angle(m)*sign < .75 && turned > 1.2 && s.skid > .8 && m.steer*sign < 0);
-    assert.ok(Math.hypot(m.v, m.side) > 7 && Math.hypot(m.v, m.side) < 27);
+    assert.ok(Math.hypot(m.v, m.side) > 6 && Math.hypot(m.v, m.side) < 27);
     go(60, -1); assert.ok(s.drift === 1 && angle(m)*sign < -.4);
     go(90, 0); assert.ok(s.drift === 0 && Math.abs(m.side) < .1);
     go(20, 1, true); go(120, 0, false, 0); assert.ok(s.drift === 0 && Math.abs(m.side) < .1);
   }
-  const m = start(16), s = suspension(); for (let i = 0; i < 90; i++) drive(m, s, lambo, { x: 1, turn: null, y: 1, brake: false }, 1, 0, 0, dt, true); assert.equal(s.drift, 0);
+  const m = start(16), s = suspension(); for (let i = 0; i < 90; i++) drive(m, s, bimmer, { x: 1, turn: null, y: 1, brake: false }, 1, 0, 0, dt, true); assert.equal(s.drift, 0);
   const plain = start(16), q = suspension(); for (let i = 0; i < 90; i++) drive(plain, q, car, { x: 1, turn: null, y: 1, brake: i < 20 }, 1, 0, 0, dt, true); assert.ok(q.drift === 0 && Math.abs(plain.side) < 1);
+});
+
+test('without the easy handling the driven rear wheels let go under full throttle in a bend, and grip again without it', () => {
+  const bimmer = { ...car, wb: 2.83, acc: 6.4, pow: 140, top: 66, hold: 1.1, drift: 1 }, m = start(12), s = suspension(), go = (n: number, x: number, y: number) => { for (let i = 0; i < n; i++) drive(m, s, bimmer, { x, turn: null, y, brake: false }, 1, 0, 0, dt, false); };
+  go(60, 1, .5); assert.equal(s.drift, 0); go(60, 1, 1); assert.equal(s.drift, 1); go(60, 0, 0); assert.ok(s.drift === 0 && Math.abs(m.side) < .1);
+});
+
+test('a hand brake on all four wheels stops the car much sooner and keeps its tail in line', () => {
+  const lambo = { ...car, wb: 2.65, acc: 10, pow: 275, top: 74, hold: 1.5 };
+  for (const easy of [true, false]) for (const x of [0, 1]) {
+    const run = (c: typeof car) => { const m = start(22), s = suspension(); let d = 0, slip = 0; while (Math.hypot(m.v, m.side) > .3) { drive(m, s, c, { x, turn: null, y: 1, brake: true }, 1, 0, 0, dt, easy); d += Math.hypot(m.v, m.side) * dt; if (m.v > 2) slip = Math.max(slip, Math.abs(Math.atan2(m.side, m.v))); } return { d, slip, drift: s.drift }; };
+    const firm = run({ ...lambo, park: 1 } as typeof car), usual = run(lambo); assert.ok(firm.d < usual.d * .75 && firm.slip < .15 && firm.drift === 0);
+  }
 });
