@@ -1,16 +1,28 @@
 import { clamp } from './core';
 import type { Surface } from './world';
 /** Every sound is made here on the spot; there are no recordings. */
-let A: AudioContext | null = null, out: GainNode, comp: AudioNode, noise: AudioBuffer; export let muted = false; let held = 1;
+let A: AudioContext | null = null, out: GainNode, comp: AudioNode, noise: AudioBuffer, breeze: AudioBuffer; export let muted = false; let held = 1;
 /** How loud everything is and how loud the player's own engine is, 0 to 1. */
 let all = .8, own = .5; export const engineGain = () => own ** 1.6 * 1.15;
 interface Loop { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode } const loops: Record<string, Loop> = {}; let eng: { bus: GainNode; g: GainNode; f: BiquadFilterNode; load: GainNode; into: GainNode; hum: OscillatorNode[] } | null = null, side: StereoPannerNode;
+/** Soft noise for wind and leaves, as deep as it is high (white noise only hisses); two ears hear it apart, and its end runs into its beginning. */
+function soft(a: AudioContext, seconds: number) {
+  const R = a.sampleRate, n = Math.round(seconds * R), f = Math.round(R * .6), b = a.createBuffer(2, n, R), raw = new Float32Array(n + f);
+  for (let c = 0; c < 2; c++) {
+    let p = 0, q = 0, r = 0; for (let i = 0; i < n + f; i++) { const w = Math.random() * 2 - 1; p = .99765 * p + w * .099046; q = .963 * q + w * .2965164; r = .57 * r + w * 1.0526913; raw[i] = (p + q + r + w * .1848) * .11; }
+    const d = b.getChannelData(c); d.set(raw.subarray(0, n)); for (let i = 0; i < f; i++) d[i] = raw[i] * Math.sqrt(i / f) + raw[n + i] * Math.sqrt(1 - i / f);
+  }
+  return b;
+}
+/** How strongly it blows this moment, 0 to 1: gusts come and go and never quite repeat. */
+const gust = (t: number) => clamp(.42 + .24 * Math.sin(t * .23 + 1) + .17 * Math.sin(t * .61 + 2.1) + .11 * Math.sin(t * 1.37) + .06 * Math.sin(t * 2.9 + .7), 0, 1);
+const LEAVES: Record<string, number> = { winter: .1, spring: .75, summer: 1, autumn: .6 };
 export function wake() {
   if (A) { void A.resume(); return; } try { A = new AudioContext(); } catch { return; } out = A.createGain(); out.gain.value = muted ? 0 : all; const c = comp = A.createDynamicsCompressor(); out.connect(c); c.connect(A.destination); side = A.createStereoPanner(); side.connect(out);
   noise = A.createBuffer(1, A.sampleRate * 3, A.sampleRate); const d = noise.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .96 + w * .04; d[i] = w * .35 + b * 2.2; }
-  const loop = (n: string, type: BiquadFilterType, f: number, q = .7, to: AudioNode = out) => { const s = A!.createBufferSource(); s.buffer = noise; s.loop = true; s.loopStart = Math.random(); const fl = A!.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = A!.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(to); s.start(0, Math.random() * 2); loops[n] = { g, f: fl, s }; };
-  loop('air', 'bandpass', 420, .5); loop('leaves', 'highpass', 2600, .4); loop('tyre', 'bandpass', 700, .8); loop('train', 'lowpass', 220, .9); loop('town', 'lowpass', 260, .5); loop('rain', 'highpass', 1500, .4); loop('wind', 'bandpass', 300, .9); loop('static', 'bandpass', 2100, .5); loop('pass', 'bandpass', 620, .6, side);
-  loop('scrub', 'bandpass', 1250, 4); loop('spray', 'highpass', 2850, .45);
+  const loop = (n: string, type: BiquadFilterType, f: number, q = .7, to: AudioNode = out, from = noise) => { const s = A!.createBufferSource(); s.buffer = from; s.loop = true; if (from === noise) s.loopStart = Math.random(); const fl = A!.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = A!.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(to); s.start(0, Math.random() * 2); loops[n] = { g, f: fl, s }; };
+  breeze = soft(A, 9); const mild = A.createBiquadFilter(); mild.type = 'lowpass'; mild.frequency.value = 3400; mild.connect(out); loop('air', 'bandpass', 420, .5, out, breeze); loop('leaves', 'bandpass', 1300, .45, mild, breeze); loop('tyre', 'bandpass', 700, .8); loop('train', 'lowpass', 220, .9); loop('town', 'lowpass', 260, .5); loop('rain', 'highpass', 1500, .4); loop('wind', 'lowpass', 260, .4, out, breeze); loop('howl', 'bandpass', 380, 3.2, out, breeze); loop('static', 'bandpass', 2100, .5); loop('pass', 'bandpass', 620, .6, side);
+  loop('scrub', 'bandpass', 1250, 4); loop('spray', 'bandpass', 2400, .45);
   // the engine: its own knocks through the body of the car, and beside them a rougher voice of the exhaust that comes in with the pedal
   const bus = A.createGain(), g = A.createGain(), f = A.createBiquadFilter(), body = A.createBiquadFilter(), into = A.createGain(), load = A.createGain(), bite = A.createWaveShaper(), high = A.createBiquadFilter(); bus.gain.value = engineGain(); g.gain.value = load.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = .5; body.type = 'peaking'; body.frequency.value = 118; body.Q.value = .9; body.gain.value = 5; bite.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i - 128) / 128 * 3.4) * .55); high.type = 'bandpass'; high.frequency.value = 900; high.Q.value = .45;
   into.connect(f); f.connect(body); body.connect(g); into.connect(bite); bite.connect(high); high.connect(load); load.connect(g); g.connect(bus); bus.connect(out); const hum = [1, 2.98].map((k, i) => { const o = A!.createOscillator(), v = A!.createGain(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = 100 * k; v.gain.value = 0; o.connect(v); v.connect(bus); o.start(); (o as OscillatorNode & { v: GainNode }).v = v; return o; }); eng = { bus, g, f, load, into, hum };
@@ -54,10 +66,10 @@ export function linger() { if (!last) return; rolling.k = 0; hear(1, { ...last, 
 let next = 2, clickT = 0, joint = 0, grain = 0, chirr = 1, dog = 30;
 export function hear(dt: number, s: Heard) {
   last = s; if (!A || !eng) return; const v = Math.abs(s.v), t = A.currentTime, soft = s.surface === 'grass' || s.surface === 'dirt', car = s.mode === 'car';
-  set('air', clamp(v / 26, 0, 1) ** 1.4 * (car ? s.inside ? .07 : .12 : .34) + .012, 320 + v * 24); set('leaves', .006 + s.trees * .012); set('town', .035); set('tyre', s.mode === 'foot' ? 0 : clamp(v / 14, 0, 1) * (car ? s.inside ? .06 : .1 : .06) * (soft ? 1.8 : 1), (soft ? 330 : 720) + v * (car ? 14 : 60));
+  set('air', clamp(v / 26, 0, 1) ** 1.4 * (car ? s.inside ? .1 : .17 : .46), 320 + v * 24); set('town', .025); set('tyre', s.mode === 'foot' ? 0 : clamp(v / 14, 0, 1) * (car ? s.inside ? .06 : .1 : .06) * (soft ? 1.8 : 1), (soft ? 330 : 720) + v * (car ? 14 : 60));
   const wheels = s.mode !== 'foot' ? clamp((v - 1) / 16, 0, 1) : 0;
   const slip = car && v > 1 ? s.skid : 0, outside = s.inside ? .54 : 1;
-  set('spray', wheels * (s.wet * .105 + s.white * .055) * outside, (s.inside ? 1450 : 2400) - 800 * s.white);
+  set('spray', wheels * (s.wet * .12 + s.white * .03) * outside, (s.inside ? 1300 : 2100) - 900 * s.white);
   set('scrub', slip * outside * (soft ? .12 : .23) * (1 - .6*s.white - .23*s.wet),
     (soft ? 345 : 970 + 14*v + 68*Math.sin(t*19)) * (1 - .5*s.white));
   const kind = s.engine ?? (car ? 'car' : ''); engineOf(kind); const m = MOTOR[kind];
@@ -71,7 +83,10 @@ export function hear(dt: number, s: Heard) {
   if (s.mode === 'bike' && !s.engine && v > 1) { clickT -= dt * v; if (clickT < 0) { if (s.pedal) { clickT = .62; burst(0, .03, 1500 + Math.random() * 500, .012, 'bandpass', 2); } else { clickT = .4 + Math.random() * .04; burst(0, .007, 4000 + Math.random() * 500, .032, 'bandpass'); } } }
   if (s.mode !== 'foot' && soft && v > 1) { grain -= dt * v; if (grain < 0) { grain = .5 + Math.random() * 1.1; burst(0, .018 + Math.random() * .03, 900 + Math.random() * 2600, (car ? .05 : .03) * (.4 + Math.random()), 'bandpass', 1.5); } }
   set('pass', rolling.k * (s.inside ? .3 : .5), 380 + rolling.v * 34); side.pan.setTargetAtTime(rolling.pan, t, .08);
-  set('rain', s.rain * (car ? .13 : .1), car ? 900 : 1500); set('wind', clamp((s.wind - 2) / 14, 0, 1) * (car ? .1 : .3), 240 + s.wind * 14 + Math.sin(t * .7) * 40);
+  set('rain', s.rain * (car ? .13 : .1), car ? 900 : 1500); 
+  // the wind: a deep breath that swells with every gust, a low howl when it is strong, and leaves only as far as it moves them; in still air there is nothing to hear
+  const blow = clamp((s.wind - .8) / 11, 0, 1), g = gust(t), force = blow * (.3 + g), shut = s.inside ? .16 : car ? .6 : 1;
+  set('wind', shut * .5 * force, 170 + 330 * force); set('howl', shut * .34 * Math.max(0, force - .4) ** 1.4, 300 + 190 * g); set('leaves', shut * .36 * s.trees * (LEAVES[s.season] ?? .6) * force ** 1.5, 1000 + 700 * g);
   next -= dt; if (next < 0) { next = 1.2 + Math.random() * 5; if (s.height < 60 && Math.random() < s.birds) bird(); }
   // a summer night: crickets in the grass, now and then a dog some yards away
   if (s.dark > .6 && s.height < 60 && s.rain < .1) { if (s.season === 'summer') { chirr -= dt; if (chirr < 0) { chirr = .5 + Math.random() * 1.3; const f = 4150 + Math.random() * 500, p = Math.random() * 1.8 - .9; for (let i = 0; i < 4; i++) tone(i * .045, f, f * .985, .034, .005 + Math.random() * .004, 'triangle', p); } } dog -= dt; if (dog < 0) { dog = 25 + Math.random() * 60; const p = Math.random() * 1.6 - .8, n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { const a = i * (.34 + Math.random() * .08); tone(a, 470, 250, .13, .012, 'sawtooth', p); burst(a, .1, 700, .012, 'bandpass'); } } }

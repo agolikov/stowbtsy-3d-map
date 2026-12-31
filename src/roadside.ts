@@ -1,13 +1,22 @@
+import { BAYS } from './facts.ts';
 import { W, collide, heightAt, insideOf, nearestWay, onRoad, surfaceAt, waterAt } from './world.ts';
 
 type Point = [number, number];
 type Sign = { x: number; z: number; yaw: number };
 
+/** What is left of a kerb beside the places for cars: they are driven into over no kerb. */
+function pastBays(ax: number, az: number, bx: number, bz: number): [number, number, number, number][] {
+  const dx = bx-ax, dz = bz-az, bay = BAYS.find(({ p }) => Math.min(az,bz) < p[1][1] && Math.max(az,bz) > p[0][1] && Math.abs(ax-p[0][0]) < 9 && Math.abs(bx-p[0][0]) < 9);
+  if (!bay || Math.abs(dz) < .01) return [[ax,az,dx,dz]];
+  const [s,e] = [(bay.p[0][1]-az)/dz,(bay.p[1][1]-az)/dz].sort((a,b) => a-b), left: [number, number, number, number][] = [];
+  if (s > 0) left.push([ax,az,dx*s,dz*s]);
+  if (e < 1) left.push([ax+dx*e,az+dz*e,dx*(1-e),dz*(1-e)]);
+  return left;
+}
 /** A straight kerb meets a different ground plane on each grid line and diagonal.
  * Keep a single instance across nearly flat joins. */
 export function kerbSpans(emit: (x: number, z: number, endX: number, endZ: number) => void) {
-  for (const q of W.kerb) for (let j = 0; j + 3 < q.length; j += 2) {
-    const x = q[j]/100, z = q[j+1]/100, dx = q[j+2]/100-x, dz = q[j+3]/100-z;
+  for (const q of W.kerb) for (let j = 0; j + 3 < q.length; j += 2) for (const [x,z,dx,dz] of pastBays(q[j]/100,q[j+1]/100,q[j+2]/100,q[j+3]/100)) {
     const length = Math.hypot(dx,dz);
     if (length < .05) continue;
     const cuts = [0,1];

@@ -4,3 +4,4 @@ dist
 data
 tools
 .git
+src-tauri

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Builder, FRESH, L, TINT, V3, built, ctx, hex, material, rng } from './core';
-import { Bld, W, bcen, heightAt } from './world';
+import { Builder, FRESH, L, TINT, V3, built, calm, clamp, ctx, hex, material, rng } from './core';
+import { Bld, W, bcen, heightAt, inTheWay, insideOf, node } from './world';
 import { CellOut, READY, READY_GLSL, addKind, cellOf, onCell } from './cells';
 import { landmark } from './landmarks';
 import { FACTS, Looks } from './facts';
@@ -33,11 +33,20 @@ export function hipped(B: Builder, p: [number, number][], y: number, t: number, 
   const e = outset(p, over), q = outset(p, -d), y0 = y - over * t + .1, y1 = y + d * t + .1, sl = Math.hypot(d + over, y1 - y0); for (let i = 0; i < n; i++) { const j = (i + 1) % n, w = Math.hypot(e[j][0] - e[i][0], e[j][1] - e[i][1]), k = (w - Math.hypot(q[j][0] - q[i][0], q[j][1] - q[i][1])) / 2; B.quad([e[j][0], y0, e[j][1]], [e[i][0], y0, e[i][1]], [q[i][0], y1, q[i][1]], [q[j][0], y1, q[j][1]], l, c, [0, 0, w, 0, w - k, sl, k, sl]); B.quad([e[i][0], y0 - .16, e[i][1]], [e[j][0], y0 - .16, e[j][1]], [p[j][0], y - .05, p[j][1]], [p[i][0], y - .05, p[i][1]], L.plain, [.5, .47, .42]); }
   band(B, e, y0 - .16, y0, L.plain, trim); cap(B, q, y1, l, c); return d * t;
 }
-/** A pitched roof over a rectangle; `hip` 0 for gables to 1 for a full hip. */
+/** A pitched roof over a rectangle; `hip` 0 for gables to 1 for a full hip, below 0 for a broken slope: steep at the foot and flat at the ridge. */
 export function roof(B: Builder, r: number[], y: number, pitch: number, over: number, l: number, c: V3, gl: number, gc: V3, hip = 0, trim: V3 = [.9, .9, .88]) {
   const [cx, cz, hl, hw, a] = r, ux = Math.cos(a), uz = Math.sin(a), t = Math.tan(pitch), H = hw * t, P = (u: number, v: number, h: number): V3 => [cx + ux * u - uz * v, y + h, cz + uz * u + ux * v];
   const drop = over * t, W2 = hw + over, sl = W2 / Math.cos(pitch), U = hl + over, inset = hip * Math.min(hl, hw), up = .1;
-  if (hip < .05) {
+  if (hip < 0) {
+    const v1 = hw * .6, h1 = H * .7, k = h1 / (hw - v1), eave = -over * k * .5, W3 = hw + over * .5, lo = .16, low = Math.hypot(W3 - v1, h1 - eave), high = Math.hypot(v1, H - h1);
+    for (const s of [1, -1]) {
+      const at = (e: number, v: number, h: number) => P(e * U * s, v * s, h + up), line: [number, number][] = [[W3, eave], [v1, h1], [0, H]];
+      B.quad(at(-1, W3, eave), at(1, W3, eave), at(1, v1, h1), at(-1, v1, h1), l, c, [0, 0, 2 * U, 0, 2 * U, low, 0, low]); B.quad(at(-1, v1, h1), at(1, v1, h1), at(1, 0, H), at(-1, 0, H), l, c, [0, low, 2 * U, low, 2 * U, low + high, 0, low + high]);
+      B.quad(at(-1, W3, eave - lo), at(1, W3, eave - lo), at(1, W3, eave), at(-1, W3, eave), L.plain, trim);
+      for (const [a, b] of [[line[0], line[1]], [line[1], line[2]]]) { B.quad(at(1, a[0], a[1] - lo), at(-1, a[0], a[1] - lo), at(-1, b[0], b[1] - lo), at(1, b[0], b[1] - lo), L.planks, [.62, .58, .5]); B.quad(at(1, a[0], a[1] - lo), at(1, b[0], b[1] - lo), at(1, b[0], b[1]), at(1, a[0], a[1]), L.plain, trim); B.quad(at(-1, b[0], b[1] - lo), at(-1, a[0], a[1] - lo), at(-1, a[0], a[1]), at(-1, b[0], b[1]), L.plain, trim); }
+      B.quad(P(hl * s, hw * s, 0), P(hl * s, -hw * s, 0), P(hl * s, -v1 * s, h1), P(hl * s, v1 * s, h1), gl, gc, [0, 3, 2 * hw, 3, hw + v1, 3 + h1, hw - v1, 3 + h1]); B.tri(P(hl * s, v1 * s, h1), P(hl * s, -v1 * s, h1), P(hl * s, 0, H), gl, gc, [hw - v1, 3 + h1, hw + v1, 3 + h1, hw, 3 + H]);
+    }
+  } else if (hip < .05) {
     for (const s of [1, -1]) {
       const A = P(-U * s, W2 * s, -drop + up), C = P(U * s, W2 * s, -drop + up), D = P(U * s, 0, H + up), E = P(-U * s, 0, H + up); B.quad(A, C, D, E, l, c, [0, 0, 2 * U, 0, 2 * U, sl, 0, sl]);
       const lo = .16; B.quad(P(-U * s, W2 * s, -drop + up - lo), P(U * s, W2 * s, -drop + up - lo), C, A, L.plain, trim); B.quad(P(U * s, W2 * s, -drop + up - lo), P(-U * s, W2 * s, -drop + up - lo), P(-U * s, 0, H + up - lo), P(U * s, 0, H + up - lo), L.planks, [.62, .58, .5]);
@@ -72,28 +81,52 @@ function looksOf(b: Bld): Looks {
 const stairBays = (b: Bld, c: number): number[] => { const s = FACTS[b.id]?.looks?.stairs; if (s) return s.map(q => Math.max(0, Math.min(c - 1, Math.round(q * c - .5)))); const o: number[] = []; for (let k = 2; k < c; k += 5) o.push(k); return o; };
 /** The staircases of a block, along the side where its doors are. */
 const stairsOf = (b: Bld, p: [number, number][]) => { const a = p[b.f], q = p[(b.f + 1) % p.length], len = Math.hypot(q[0] - a[0], q[1] - a[1]), c = Math.max(1, Math.round(len / 3.05)), g = len / c; return stairBays(b, c).map(k => (k + .5) * g); };
+/** Where the door of a small house stands along a wall, counted in its windows. */
+const doorBay = (b: Bld, len: number) => { const c = Math.max(1, Math.floor((len - .5) / 2.5)); return { c, g: len / c, k: b.t === 4 ? (c - 1) / 2 : b.id % 2 ? 0 : c - 1 }; };
+/** Is there room before a wall for a step of this depth and half width, or would it lie on a pavement, a street or in the next house? */
+const stepRoom = (a: [number, number], q: [number, number], s: number, deep: number, half: number) => { const len = Math.hypot(q[0] - a[0], q[1] - a[1]), ux = (q[0] - a[0]) / len, uz = (q[1] - a[1]) / len; return [-half, 0, half].every(e => [deep / 2, deep].every(d => { const x = a[0] + ux * (s + e) + uz * d, z = a[1] + uz * (s + e) - ux * d; return !inTheWay(x, z) && insideOf(x, z) < 0; })); };
+/** The wall with the door: the front, or where its step would lie on the pavement the nearest wall with room before it, or none. */
+function doorWall(b: Bld, p: [number, number][]) {
+  const n = p.length, len = (i: number) => Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]), ok = (i: number) => { const { g, k } = doorBay(b, len(i)); return stepRoom(p[i], p[(i + 1) % n], (k + .5) * g, .85, .75); };
+  if (ok(b.f)) return b.f; for (let d = 1; d < n; d++) for (const i of [(b.f + d) % n, (b.f - d + n) % n]) if (len(i) > 2.4 && ok(i)) return i; return -1;
+}
+/** Where drives of the map go in or out through the wall from `a` to `q`: metres from `a`. A car wash or a workshop has its gates there. */
+function driveIns(a: [number, number], q: [number, number]) {
+  const dx = q[0] - a[0], dz = q[1] - a[1], len = Math.hypot(dx, dz), out: number[] = [];
+  for (const w of W.ways) {
+    if (w[0] !== 4 || w[3] & 4) continue;
+    for (let i = 0; i + 1 < w[4].length; i++) {
+      const [bx, bz] = node(w[4][i]), [cx, cz] = node(w[4][i + 1]), ex = cx - bx, ez = cz - bz, v = dx * ez - dz * ex; if (Math.abs(v) < .3 * len * Math.hypot(ex, ez)) continue;
+      const s = ((bx - a[0]) * ez - (bz - a[1]) * ex) / v, t = ((bx - a[0]) * dz - (bz - a[1]) * dx) / v;
+      if (s >= 0 && s <= 1 && t >= 0 && t <= 1 && !out.some(o => Math.abs(o - s * len) < 3.7)) out.push(s * len);
+    }
+  }
+  return out;
+}
 /** Openings along each wall. */
 function openings(bi: number, b: Bld, p: [number, number][], r: () => number) {
   const out: Hole[] = [], n = p.length, t = b.t;
   const old = !FACTS[b.id]?.home && HOUSE[(b.id * 7) % HOUSE.length].l === L.siding, frame = pick([hex(0xffffff), hex(0xf2f5f2), hex(0xdfe9f0), hex(0xffffff), hex(0x6f4a34)], r()), door = pick([hex(0x5b4636), hex(0x6a3f31), hex(0x3f4c55), hex(0x7a5a3c), hex(0x486152)], r());
+  const dw = t === 0 || t === 4 ? doorWall(b, p) : -1;
   for (let i = 0; i < n; i++) {
     const a = p[i], q = p[(i + 1) % n], len = Math.hypot(q[0] - a[0], q[1] - a[1]); if (len < 1.7) continue;
     const ux = (q[0] - a[0]) / len, uz = (q[1] - a[1]) / len, nx = uz, nz = -ux, yaw = Math.atan2(nx, nz);
     const at = (s: number, y: number, k: string, w: number, h: number, c: V3 = frame, d = .01) => out.push({ k, x: a[0] + ux * s + nx * d, y, z: a[1] + uz * s + nz * d, yaw, w, h, c });
-    const front = i === b.f, y0 = b.y1;
+    const front = i === b.f, y0 = b.y1, ins = t === 3 ? driveIns(a, q) : [], first = out.length;
     if (t === 0) {
-      const c = Math.max(1, Math.floor((len - .5) / 2.5)), g = len / c, dk = front && c > 1 ? (b.id % 2 ? 0 : c - 1) : -1;
+      const c = Math.max(1, Math.floor((len - .5) / 2.5)), g = len / c, dk = i === dw && (c > 1 || !front) ? doorBay(b, len).k : -1;
       for (let l = 0; l < b.l; l++) for (let k = 0; k < c; k++) { if (l === 0 && k === dk) { at((k + .5) * g, y0 + .4, 'door', 1, 2.05, door); continue; } if (!front && r() < .28) continue; at((k + .5) * g, y0 + 1.05 + l * 2.85, old && b.l === 1 ? 'casing' : 'window', old ? .95 : 1.25, old ? 1.25 : 1.3); }
       if (front && c === 1 && len > 2) { /* a narrow front keeps its one window; the door is at the side */ }
     } else if (t === 1) {
       const c = Math.max(1, Math.round(len / 3.05)), g = len / c, lk = looksOf(b), blank = len < (lk.stairs ? 16 : 14.5) && n < 9, pyl = lk.pylon !== undefined && b.l > 3, sb = stairBays(b, c), mid = lk.stairs && sb.length > 1 ? Math.floor((sb[0] + sb[1]) / 2) : -1; if (blank && b.l > 2 && (lk.end !== undefined || r() < .75)) continue;
-      for (let k = 0; k < c; k++) { const stair = front && sb.includes(k), bal = !stair && !blank && c > 3 && (mid >= 0 && front ? k === 0 || k === c - 1 || k === mid : k % 5 === 1 || k % 5 === 3); for (let l = 0; l < b.l; l++) { const y = y0 + 1.75 + l * 2.85; if (stair && pyl) { if (l === 0) at((k + .5) * g, y0 + .15, 'entry', 1.5, 2.15, door, .92); else if (lk.shield) at((k + .5) * g, y - 1.5, 'shield', 1.75, 1.55, hex(lk.pylon!), .92); else for (const e of [-.55, .55]) at((k + .5) * g + e, y - 1.6, 'window', .42, 1.25, frame, .92); continue; } if (stair) { if (l === 0) at((k + .5) * g, y0 + .15, 'entry', 1.5, 2.15, door); else at((k + .5) * g, y - 1.35, 'window', 1.1, 1.1, frame); continue; } if (bal && l > 0) at((k + .5) * g, y - .8, 'balcony', Math.min(2.9, g * .95), 2.55, hex(lk.balcony ?? 0xe6e2d8)); at((k + .5) * g, y, 'window', bal ? 1.9 : 1.45, 1.45); } }
+      for (let k = 0; k < c; k++) { const stair = front && sb.includes(k), bal = !stair && !blank && !lk.flush && c > 3 && (mid >= 0 && front ? k === 0 || k === c - 1 || k === mid : k % 5 === 1 || k % 5 === 3); for (let l = 0; l < b.l; l++) { const y = y0 + 1.75 + l * 2.85; if (stair && pyl) { if (l === 0) at((k + .5) * g, y0 + .15, 'entry', 1.5, 2.15, door, .92); else if (lk.shield) at((k + .5) * g, y - 1.5, 'shield', 1.75, 1.55, hex(lk.pylon!), .92); else for (const e of [-.55, .55]) at((k + .5) * g + e, y - 1.6, 'window', .42, 1.25, frame, .92); continue; } if (stair) { if (l === 0) at((k + .5) * g, y0 + .15, stepRoom(a, q, (k + .5) * g, 1.7, .9) ? 'entry' : 'flat', 1.5, 2.15, door); else at((k + .5) * g, y - 1.35, 'window', 1.1, 1.1, frame); continue; } if (bal && l > 0) at((k + .5) * g, y - .8, 'balcony', Math.min(2.9, g * .95), 2.55, hex(lk.balcony ?? 0xe6e2d8)); at((k + .5) * g, y, 'window', bal ? 1.9 : 1.45, 1.45); } }
     } else if (t === 2) { if (front || len > 14) { const c = Math.max(1, Math.floor(len / 3.4)), g = len / c; for (let k = 0; k < c; k++) at((k + .5) * g, y0 + .03, 'gate', 2.55, 2.2, pick([hex(0x5c6a5a), hex(0x7a4636), hex(0x50606e), hex(0x6b6660), hex(0x4c5a4a)], r())); } }
-    else if (t === 4) { if (front) at(len / 2, y0 + .05, 'door', .95, 1.85, pick([hex(0x6d5a44), hex(0x5a4a3a), hex(0x7a6a52)], r())); }
+    else if (t === 4) { if (i === dw) at(len / 2, y0 + .05, 'door', .95, 1.85, pick([hex(0x6d5a44), hex(0x5a4a3a), hex(0x7a6a52)], r())); }
     else if (t === 3) { const c = Math.max(1, Math.floor(len / 6)), g = len / c; for (let k = 0; k < c; k++) { if (front && k % 3 === 1) at((k + .5) * g, y0 + .03, 'gate', 3.6, 3.7, hex(0x56636e)); else if (r() < .8) at((k + .5) * g, y0 + b.h - 2.1, 'window', 3.2, 1.2, hex(0xd9dcd9)); } }
     else if (t === 5 || t === 7) { const shop = t === 7, c = Math.max(1, Math.floor(len / (shop ? 3.4 : 2.9))), g = len / c, dk = front ? Math.floor(c / 2) : -1, fh = shop ? 3.9 : 3.4;
-      for (let l = 0; l < b.l; l++) for (let k = 0; k < c; k++) { if (l === 0 && k === dk) at((k + .5) * g, y0 + .12, 'entry', 1.7, 2.3, hex(0xe8ebea)); else if (front || r() < .85) at((k + .5) * g, y0 + (shop && front ? .75 : 1.15) + l * fh, 'window', shop && front ? 2.6 : 1.7, shop && front ? 1.95 : 1.75); } }
+      for (let l = 0; l < b.l; l++) for (let k = 0; k < c; k++) { if (l === 0 && k === dk) at((k + .5) * g, y0 + .12, stepRoom(a, q, (k + .5) * g, 1.7, .9) ? 'entry' : 'flat', 1.7, 2.3, hex(0xe8ebea)); else if (front || r() < .85) at((k + .5) * g, y0 + (shop && front ? .75 : 1.15) + l * fh, 'window', shop && front ? 2.6 : 1.7, shop && front ? 1.95 : 1.75); } }
     else if (t === 9) { const c = Math.floor(len / 3), g = len / c; for (let l = 0; l < Math.max(2, b.l); l++) for (let k = 0; k < c; k++) at((k + .5) * g, y0 + .9 + l * 3.1, 'void', 1.6, 1.5); }
+    if (ins.length) { for (let k = out.length - 1; k >= first; k--) { const o = out[k], s = (o.x - a[0]) * ux + (o.z - a[1]) * uz; if (ins.some(e => Math.abs(e - s) < (o.w + 3.4) / 2 + .1)) out.splice(k, 1); } for (const s of ins) at(clamp(s, 1.9, Math.max(1.9, len - 1.9)), y0 + .03, 'gate', 3.4, Math.min(3.7, b.h - .6), hex(0x56636e)); }
   }
   holes[bi] = out;
 }
@@ -107,7 +140,7 @@ function plain(B: Builder, b: Bld, bi: number) {
   else if (b.t === 5) { wall = pick([L.plaster, L.white, L.plaster], r()); col = pick([hex(0xf0e4c4), hex(0xeee9de), hex(0xe5cdb0), hex(0xc9d8df), hex(0xe9d3a0)], r()); accent = hex(0xffffff); gl = wall; gc = col; hip = 1; pitch = .4; }
   else if (b.t === 7) { wall = pick([L.plaster, L.panel, L.sheet], r()); col = pick([hex(0xf1eee6), hex(0xe6c58e), hex(0xd7dcdf), hex(0xe9b48c)], r()); accent = pick([hex(0x3f7a56), hex(0xb0402f), hex(0x2f5f94)], r()); gl = wall; gc = col; hip = 1; pitch = .35; }
   else if (b.t === 9) { wall = L.white; col = hex(0xe8dccb); }
-  const hm = b.t === 0 ? FACTS[b.id]?.home : undefined; if (hm) { [wall, rl] = [hm.wall[0] + FRESH, hm.roof[0]]; col = hex(hm.wall[1]); rc = hex(hm.roof[1]); [gl, gc] = hm.gable ? [hm.gable[0], hex(hm.gable[1])] : [wall, col]; pitch = hm.pitch ?? pitch; hip = hm.hip ?? 0; }
+  const hm = b.t === 0 || b.t === 3 || b.t === 5 || b.t === 7 ? FACTS[b.id]?.home : undefined; if (hm) { [wall, rl] = [hm.wall[0] + FRESH, hm.roof[0]]; col = calm(hm.wall[1]); rc = hex(hm.roof[1]); [gl, gc] = hm.gable ? [hm.gable[0], calm(hm.gable[1])] : [wall, col]; pitch = hm.pitch ?? pitch; hip = hm.hip ?? (b.t ? hip : 0); if (hm.flat) accent = rc; }
   col = col.map(c => Math.min(1, c * v)) as V3;
   if (b.t === 8) { const q = outset(p, .1); cap(B, q, top, L.sheet, hex(0xb8bcc0)); band(B, q, top - .45, top, L.plain, pick([hex(0x2f7a4a), hex(0x355f94), hex(0xd8d8d4)], r())); const s = [...q].reverse(); for (const [a, bb, c] of THREE.ShapeUtils.triangulateShape(q.map(k => new THREE.Vector2(...k)), [])) { const P = (k: number): V3 => [q[k][0], top - .45, q[k][1]]; const cr = (q[bb][0] - q[a][0]) * (q[c][1] - q[a][1]) - (q[bb][1] - q[a][1]) * (q[c][0] - q[a][0]); cr > 0 ? B.tri(P(a), P(bb), P(c), L.plain, [.85, .85, .83], [0, 0, 0, 0, 0, 0]) : B.tri(P(a), P(c), P(bb), L.plain, [.85, .85, .83], [0, 0, 0, 0, 0, 0]); } void s; for (const q of outset(p, -.5)) B.bar([q[0], b.y - .3, q[1]], [q[0], top - .3, q[1]], .11, L.plain, [.8, .8, .78], 8); return; }
   const plinth = b.t === 0 ? .45 : b.t === 1 ? 1.1 : .35;
@@ -139,6 +172,8 @@ function openingShapes() {
   B.box(0, 1.13, .06, 1.5, .06, .16, T, one, 0, true); B.tri([-.6, 1.19, .06], [.6, 1.19, .06], [0, 1.4, .06], T, one, [0, 0, 0, 0, 0, 0]); B.box(0, -.18, .06, 1.42, .05, .15, T, one, 0, true); addKind('casing', B.geometry());
   B = new Builder(); B.box(0, 0, .02, 1, 1, .06, TINT + L.planks, one); frame(B, .06, 0, .09, L.plain, [.85, .83, .78], -.56, .56, 0, 1.04, .04); B.box(.36, .46, .07, .05, .07, .06, L.metal, [.7, .7, .7]); B.box(0, 1.12, .35, 1.5, .03, .75, L.sheet, [.5, .3, .25], 0, true); B.box(0, -.16, .35, 1.5, .14, .8, L.panel, [.65, .63, .6]); addKind('door', B.geometry(), true);
   B = new Builder(); B.box(0, 0, .02, 1, 1, .06, TINT + L.sheet, one); B.box(0, 0, .055, .02, 1, .02, L.plain, [.12, .12, .12]); frame(B, .03, 0, .08, L.metal, [.5, .5, .5]); addKind('gate', B.geometry());
+  // a glazed door level with the pavement, with neither a step nor a roof
+  B = new Builder(); B.box(0, 0, .01, 1, 1, .05, L.win, dark); frame(B, .05, 0, .09, T, one); B.box(0, 0, .05, .05, 1, .07, T, one); B.box(0, -.12, .06, 1.1, .11, .14, L.panel, [.68, .66, .62]); addKind('flat', B.geometry(), true);
   B = new Builder(); B.box(0, 0, .01, 1, 1, .05, L.win, dark); frame(B, .05, 0, .09, T, one); B.box(0, 0, .05, .05, 1, .07, T, one); B.box(0, 1.08, .8, 1.7, .07, 1.7, L.panel, [.75, .74, .7], 0, true); B.box(0, -.12, .8, 1.8, .11, 1.8, L.panel, [.68, .66, .62]); B.bar([-.78, 0, 1.55], [-.78, 1.08, 1.55], .025, L.metal, [.6, .6, .6]); B.bar([.78, 0, 1.55], [.78, 1.08, 1.55], .025, L.metal, [.6, .6, .6]); addKind('entry', B.geometry(), true);
   B = new Builder(); B.box(0, -.05, .55, 1, .05, 1.1, L.panel, [.75, .73, .7], 0, true); B.box(0, 0, 1.08, 1, .4, .04, TINT + L.sheet, one, 0, true); for (const s of [-1, 1]) B.box(s * .485, 0, .55, .03, .4, 1.1, TINT + L.sheet, one); B.quad([-.5, .4, 1.09], [.5, .4, 1.09], [.5, .96, 1.09], [-.5, .96, 1.09], L.win, dark); for (const x of [-.5, -.17, .17, .5]) B.box(x * .98, .4, 1.09, .03, .56, .05, L.plain, one); B.box(0, .96, .55, 1.02, .03, 1.14, L.panel, [.75, .73, .7], 0, true); for (const s of [-1, 1]) B.quad([s * .5, .4, s > 0 ? 1.09 : 0], [s * .5, .4, s > 0 ? 0 : 1.09], [s * .5, .96, s > 0 ? 0 : 1.09], [s * .5, .96, s > 0 ? 1.09 : 0], L.win, dark); addKind('balcony', B.geometry(), true);
   B = new Builder(); B.quad([-.5, 0, .012], [.5, 0, .012], [.5, 1, .012], [-.5, 1, .012], L.plain, [.05, .05, .055]); addKind('void', B.geometry());
@@ -179,6 +214,6 @@ export function buildBuildings(on: (f: number) => void) {
     q.boundingSphere = new THREE.Sphere(new THREE.Vector3((k % 16 + .5) * 480 - 3840, 20, (Math.floor(k / 16) + .5) * 480 - 3840), 400); const m = new THREE.Mesh(q, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; ctx.scene.add(m);
   });
   const own = new Map<number, Hole[]>(); holes.forEach(hs => hs.forEach(h => { const k = cellOf(h.x, h.z); (own.get(k) ?? own.set(k, []).get(k)!).push(h); }));
-  onCell((c, o: CellOut) => { for (const h of own.get(c) ?? []) { const s = h.k === 'balcony' ? 1 : 1; o.put(h.k, h.x, h.y, h.z, h.yaw, h.w, h.h, h.k === 'entry' || h.k === 'door' ? 1 : s, h.c); } });
+  onCell((c, o: CellOut) => { for (const h of own.get(c) ?? []) { const s = h.k === 'balcony' ? 1 : 1; o.put(h.k, h.x, h.y, h.z, h.yaw, h.w, h.h, h.k === 'entry' || h.k === 'flat' || h.k === 'door' ? 1 : s, h.c); } });
   on(1); void heightAt;
 }

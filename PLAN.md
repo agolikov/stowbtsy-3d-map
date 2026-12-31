@@ -5,6 +5,8 @@ the spot of School No. 4 and of its stadium in the grounds (neither is on OpenSt
 the storeys of some two-storey houses (`src/facts.ts`), on which side of a street its pavement runs and how wide it is, the spots of the kiosks, and the look of the shops no photograph shows (`src/streets.ts`).
 Models are made here from photos as reference; nobody else's 3D models or pictures go into the repository.
 
+**Houses along the streets.** Which streets get their houses after photographs, in what order, and what is done: [STREETS.md](STREETS.md).
+
 **Photographs still missing.** No freely licensed picture was found for School No. 2, School No. 4, the gymnasium, the bus station, the Park of Peace and Creation, the synagogue, the Church of the Resurrection, Kolas and the other places with an empty list in `src/album.ts`. People can send theirs to hello@alexgolikov.space.
 
 **Not found on the map:** the shops «Турист» and «ПроСад».

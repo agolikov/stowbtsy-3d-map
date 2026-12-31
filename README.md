@@ -37,7 +37,9 @@ Add `?low` to the address for the lightest picture.
 | Photographs in the windows | [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Sto%C5%ADbcy), loaded from there, author and licence under each | CC BY-SA 2.0 to 4.0 |
 | Flags | [flag-icons](https://github.com/lipis/flag-icons) | MIT |
 
-Google and Yandex do not allow their maps to be extracted, so nothing here comes from them.
+No map data, picture or texture here comes from Google or Yandex. Publicly shown street photographs, those on Yandex Maps among them, are only looked at, to see what a house is like: its storeys, walls, roof and colours. Where a house stands and its outline come from OpenStreetMap.
+
+The sightseeing walk on the start screen shows the town by itself in about seven minutes: sixteen stops seen through the eyes of somebody on foot, a short walk at each, and straight on to the next. Space pauses it, the arrow keys go to the stop before or after, and a movement key lets you walk about in between.
 
 Six tours lead from sight to sight, two each on foot, by bicycle or motorcycle, and by car: press L. Your progress stays in your own browser and can be reset there.
 
@@ -45,7 +47,8 @@ The car radio plays stations of Minsk from their own servers (`src/stations.ts`)
 
 Real: positions and outlines of streets, buildings, rails and water, street names, the lie of the land, most trees outside closed woods, the places on the map.
 Landmarks, schools, public buildings and the main street are modelled one by one from photographs, Tsentralnaya and Ivyanetskaya also from a drive filmed in 2020. School No. 4 and its stadium are not on OpenStreetMap yet, so their spot in the grounds is a guess, and so is the exact place of some street furniture. Storeys of the flats are counted in photographs or judged by their shadows.
-Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and people. The painted walls carry our own simple pictures, not the real murals.
+Private houses along some streets have their storeys, walls, roofs, front fences and trees after photographs taken from the road; where a fence or a tree stands is worked out from the map; [STREETS.md](STREETS.md) says which are done.
+Filled in: most other wall colours, windows, roofs, fences, parked cars, traffic and people. The painted walls carry our own simple pictures, not the real murals.
 
 ## Rebuild the town
 
@@ -54,7 +57,7 @@ Filled in: most wall colours, windows, roofs, fences, parked cars, traffic and p
 1. Save four Overpass answers in `data/osm`, box `B=(53.440,26.680,53.530,26.830)`, each with `out body geom` (nodes: `out body`):
    `b.json` buildings; `r.json` highway, railway, barrier, power; `l.json` landuse, natural, leisure, waterway, amenity, man_made, place, bridge; `n.json` every node with a tag.
 2. `python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow shapely mapbox_earcut rasterio pyproj`
-3. `.venv/bin/python tools/fetch.py`, then `tools/terrain.py`, `tools/build_assets.py` and `tools/build_world.py`, then `node tools/pavements.ts` for the net of pavements that people walk on.
+3. `.venv/bin/python tools/fetch.py`, then `tools/terrain.py`, `tools/build_assets.py` and `tools/build_world.py`, then `node tools/yards.ts` for the fences and trees of the front yards and `node tools/pavements.ts` for the net of pavements that people walk on.
 
 ## Alone or together
 
@@ -94,6 +97,8 @@ and Cloudflare Turnstile when both of its keys are set. A visitor silent for two
 | `PORT`, `TRUST_PROXY` | Node only. `TRUST_PROXY=0` when no proxy stands in front |
 
 ## Deploy
+
+**Windows**: `pnpm windows` makes a program and its installer in `src-tauri/target/release/bundle/nsis` (needs Rust and `cargo install tauri-cli`). The town is inside it; the weather, radio and photographs still come from the net, and one walks there alone.
 
 **Any server with Docker**: build the `Dockerfile`: one Node process on port 3000, health at `/healthz`.
 

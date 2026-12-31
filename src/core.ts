@@ -15,6 +15,8 @@ export function rng(seed: number) {
 }
 export const hash2 = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 export function hex(c: number): V3 { return [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]; }
+/** A colour noted from a photograph, for a wall or a fence: sunlight and the picture's own contrast deepen it again. */
+export const calm = (c: number): V3 => { const q = hex(c), g = q[0] * .3 + q[1] * .59 + q[2] * .11; return q.map(e => g + (e - g) * .74) as V3; };
 
 export const SUN = new THREE.Vector3(Math.cos(1.95) * .8, .62, Math.sin(1.95) * .8).normalize();   // from the south-south-west, an autumn afternoon
 export const U = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, sun: { value: SUN } };

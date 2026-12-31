@@ -8,7 +8,7 @@ Pull requests are welcome: a house, a yard, a school, a street you know, a fix, 
 
 Please:
 
-- take nothing from Google or Yandex maps, and copy no photographs or models of others into the repository. Looking at a photograph to build a model is fine;
+- take no data or pictures from Google or Yandex maps, and copy no photographs or models of others into the repository. Looking at a photograph to build a model is fine, wherever it is shown;
 - check a fact before adding it, and do not invent the words on signs;
 - if a street, a house or its number of floors is wrong on OpenStreetMap, fix it [there](https://www.openstreetmap.org/) first;
 - put a screenshot of the place into the pull request.

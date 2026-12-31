@@ -5,14 +5,20 @@ import { test } from 'node:test';
 import { F, W, arr, collide, deckAt, groundAt, heightAt, insideOf, loadWorld, nearestWay, node, onRoad, surfaceAt, surfaceTriangle, waterAt } from '../src/world.ts';
 import { crossingLinks, crossingSigns, kerbSpans, shopBoards } from '../src/roadside.ts';
 import { footing, layPavements, spots, zebraAt } from '../src/pavement.ts';
+import { type Laid, layYards } from '../src/yards.ts';
+import * as walk from '../src/walkabout.ts';
 
-const fetchOriginal = globalThis.fetch;
+const fetchOriginal = globalThis.fetch; let laid: Laid | undefined;
 try {
   globalThis.fetch = async path => new Response(await readFile(new URL('../public/' + path, import.meta.url)));
-  await loadWorld(() => {});
+  await loadWorld(() => {}, (...town) => laid = layYards(...town));
 } finally {
   globalThis.fetch = fetchOriginal;
 }
+
+test('the front yards are laid out as src/yards.ts asks (else run node tools/yards.ts)', async () => {
+  assert.ok(JSON.stringify(laid) === await readFile(new URL('../public/world/yards.json', import.meta.url), 'utf8'));
+});
 
 test('each zebra has two signs outside driving lanes and clear of foot traffic', () => {
   const signs = crossingSigns();
@@ -149,4 +155,25 @@ test('people keep to the pavements and cross a street only by a zebra', async ()
   }
   assert.ok(bare < paved*.01, `${bare} of ${paved} off the paving`);
   assert.ok(zebras.size > W.cross.length*.85, `${zebras.size} zebras in use`);
+});
+
+/** Goes the whole sightseeing walk as the player would, in steps of `dt`. */
+function wander(dt: number, meddle?: (me: { x: number; z: number }, t: number) => void) {
+  const me = { x: 0, y: 0, z: 0, h: 0, pitch: 0 }, seen: string[] = []; let t = 0, off = 0, dark = 0, over = ''; walk.begin();
+  while (t < 900 && !over) {
+    const g = walk.step(dt, me, 0, 0, false); t += dt; over = g.over; assert.ok(over || Math.abs(g.dark - dark) < dt * 2, 'it never grows light or dark at once'); dark = g.dark;
+    if (g.put) { assert.equal(g.dark, 1); Object.assign(me, walk.spotOf(g.put, false), { pitch: 0 }); } if (g.seen) seen.push(walk.stop().id);
+    me.h += g.h; me.pitch += g.p; assert.ok(Math.abs(g.h) <= 1.11 * dt && Math.abs(me.pitch) < .6);
+    for (let r = dt; r > 1e-5; r -= 1 / 60) {
+      const q = Math.min(r, 1 / 60) * 1.9, c = Math.cos(me.h), s = Math.sin(me.h); me.x += (c * g.y - s * g.x) * q; me.z += (s * g.y + c * g.x) * q; if (!g.x && !g.y) continue;
+      if (collide(me, .3, me.y).hit > .005) off++; me.y = groundAt(me.x, me.z, me.y + .6);
+      assert.ok(me.y - heightAt(me.x, me.z) > 1 || !onRoad(me.x, me.z, 0, 3) && insideOf(me.x, me.z) < 0, walk.stop().id + ' leads over a carriageway or into a house'); assert.ok(waterAt(me.x, me.z) < me.y);
+    }
+    if (walk.now.part === 'stay' && walk.now.on) { const e = walk.stop().way.at(-1)!; assert.ok(Math.hypot(me.x - e[0], me.z - e[1]) < 1, walk.stop().id + ' is not reached'); } meddle?.(me, t);
+  }
+  return { t, seen, off, over };
+}
+test('the sightseeing walk goes by itself from the first stop to the last, on quick computers and slow ones', () => {
+  for (const dt of [1 / 60, .25]) { const w = wander(dt); assert.equal(w.over, 'done'); assert.deepEqual(w.seen, walk.STOPS.map(s => s.id)); assert.equal(w.off, 0); assert.ok(w.t > 360 && w.t < 500, `it takes ${w.t} s`); }
+  assert.equal(wander(.1, (me, t) => { if (t > 60) me.x += 50; }).over, 'away');
 });

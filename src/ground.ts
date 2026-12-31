@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { crossingLinks } from './roadside';
 import { U, NOISE, ctx, loadImage, material, textureArray } from './core';
 import { lampHeads, now } from './sky';
-import { W, arr, fell, heights, paved, surfaceTriangle } from './world';
+import { W, arr, fell, heights, patches, paved, surfaceTriangle } from './world';
 
 /** Roads, pavements and markings are drawn from above into three squares around the eye, so that the ground carries them without seams. */
 const LEVELS = ctxLevels();
@@ -12,7 +12,7 @@ const rt: THREE.WebGLRenderTarget[] = [], centre = [new THREE.Vector4(), new THR
 export const PAINT = { tP0: { value: null as THREE.Texture | null }, tP1: { value: null as THREE.Texture | null }, tP2: { value: null as THREE.Texture | null }, uP0: { value: centre[0] }, uP1: { value: centre[1] }, tH: { value: null as THREE.Texture | null }, tG: { value: null as THREE.Texture | null } };
 
 function buildPaint() {
-  cover('pave', ...crossingLinks());
+  cover('pave', ...crossingLinks()); cover('pave', ...patches);
   const kinds: [string, THREE.Vector4][] = [['asph', new THREE.Vector4(1, 0, 0, 0)], ['pave', new THREE.Vector4(0, 1, 0, 0)], ['dirt', new THREE.Vector4(0, 0, 1, 0)], ['mark', new THREE.Vector4(0, 0, 0, 1)]];
   for (const [k, c] of kinds) {
     const m = new THREE.ShaderMaterial({ uniforms: { c: { value: c } }, vertexShader: 'void main(){ gl_Position = projectionMatrix*modelViewMatrix*vec4(position.x*655.35, 0., position.y*655.35, 1.); }', fragmentShader: 'uniform vec4 c; void main(){ gl_FragColor = c; }',

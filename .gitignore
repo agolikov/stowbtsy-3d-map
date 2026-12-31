@@ -9,3 +9,5 @@ data/geo
 data/sky
 data/*.png
 .wrangler
+src-tauri/target
+src-tauri/gen

@@ -1,9 +1,10 @@
 import { Builder, FRESH, L as RAW, V3, hash2, hex } from './core';
 import { Bld, W, addTrunk, addWall, fell, heightAt, insideOf, nearestWay, node, onRoad } from './world';
-import { Fr, Hole, P2, WHITE, bench, dirOf, facet, frame, glazing, rect, rows, sideOf, spread, stairs, thuja, wall } from './shapes';
+import { boxOf, Fr, Hole, P2, WHITE, bench, dirOf, facet, frame, glazing, rect, rows, sideOf, spread, stairs, thuja, wall, Win } from './shapes';
 import { body, bush, entry, gable, lamp, sign } from './public';
 import { doors } from './schools';
-import { cover } from './ground';
+import { cover, stripe } from './ground';
+import { BAYS, ZEBRAS } from './facts';
 import { hang } from './letters';
 import { flowers, mastak, pizza } from './corner';
 
@@ -16,11 +17,32 @@ const green = (B: Builder, g: Fr, us: number[], v: number, H: number) => { for (
 
 // ---------------------------------------------------------------- Kozlova
 
-/** Belgosstrakh, Kozlova 25: two white floors, a gabled bay in the middle, a dark roof. */
+/** Belgosstrakh, Kozlova 25: two floors of pale mint, a gabled bay with a round window in the middle, a dark roof. */
 const insurance: Special = (B, b, p, _f, _hl, _hw, o) => {
-  const SN = hex(0xeeeee9), G = hex(0xb9bcbd), R = 0x43474b, a = body(B, b, p, o, { floors: 2, F: 3.2, step: 2.6, w: 1.4, hh: 1.6, foot: [L.panel, hex(0x7d7f80)], eave: WHITE, roof: [R, .55, 4], lines: () => [[], [3.05, 3.35]], paint: (_u, h) => [L.plaster, h > 3.05 && h < 3.35 ? G : SN], wins: (i, len) => i === 0 ? rows(spread(len, 2.6, .9).filter(u => Math.abs(u) > 3.6), 2, 3.2, 1.15, 1.4, 1.6) : null }), g = a.side(0).g;
+  const SN = hex(0xdcefe4), G = hex(0xcfe6d9), R = 0x3a3a3c, a = body(B, b, p, o, { floors: 2, F: 3.2, step: 2.6, w: 1.4, hh: 1.6, foot: [L.panel, hex(0x7d7f80)], eave: WHITE, roof: [R, .55, 4], lines: () => [[], [3.05, 3.35]], paint: (_u, h) => [L.plaster, h > 3.05 && h < 3.35 ? G : SN], wins: (i, len) => i === 0 ? rows(spread(len, 2.6, .9).filter(u => Math.abs(u) > 3.6), 2, 3.2, 1.15, 1.4, 1.6) : null }), g = a.side(0).g;
   g.box(0, b.y - .8 - a.y, .4, 6.6, .8 + a.y - b.y + .4, 1, L.panel, hex(0x7d7f80)); wall(B, g, o, .9, [-3.3, 3.3, .4, a.H + .3], L.plaster, G, rows([-1.9, 0, 1.9], 1, 1, 4.3, 1.3, 1.7)); for (const s of [-1, 1]) facet(B, [g.at(s * 3.3, .4, 0), g.at(s * 3.3, .4, .9), g.at(s * 3.3, a.H + .3, .9), g.at(s * 3.3, a.H + .3, 0)], dirOf(g, s, 0), L.plaster, G);
-  gable(B, g, 0, .9, 3.6, a.H + .3, 2.2, false, G, hex(R), 6); entry(B, g, 0, .9, 3.6, 1.8, 3, hex(R), GREY, true); sign('белдзяржстрах', g, 0, 3.32, 2.76, 3.4, .5, 'БЕЛГОССТРАХ', '#1f7a4a', '#f4f4f0'); sign('белдзяржстрах2', g, -9, 3, .06, 6, .6, 'БЕЛГОССТРАХ', '#1f7a4a'); green(B, g, [-13, -10.4, -7.8, -5.2, 5.2, 7.8, 10.4, 13], 2.2, 2.2); cover('pave', rect(g, 0, 6, 2, 5));
+  gable(B, g, 0, .9, 3.6, a.H + .3, 2.2, false, G, hex(R), 6); entry(B, g, 0, .9, 3.6, 1.8, 3, hex(R), GREY, true); sign('белдзяржстрах', g, 0, 3.32, 2.76, 3.4, .5, 'БЕЛГОССТРАХ', '#1f7a4a', '#f4f4f0'); sign('белдзяржстрах2', g, .3, a.H + .32, .96, 4.6, .5, 'БЕЛГОССТРАХ', '#2a5fa8'); { const c: P2 = [0, a.H + 1.35]; for (let i = 0; i < 14; i++) { const q = (k: number): P2 => [c[0] + Math.cos(k / 14 * 6.2832) * .36, c[1] + Math.sin(k / 14 * 6.2832) * .36], [m, n] = [q(i), q(i + 1)]; facet(B, [g.at(...c, .94), g.at(...m, .94), g.at(...n, .94)], dirOf(g, 0, 1), RAW.glass, GLASS); g.bar([...m, .96], [...n, .96], .04, RAW.paint, WHITE, 4); } } green(B, g, [-13, -10.4, -7.8, -5.2, 5.2, 7.8, 10.4, 13], 2.2, 2.2); cover('pave', rect(g, 0, 6, 2, 5));
+};
+/** A roof over the first rectangle of an outline: `turn` 0 with the ridge along it, 1 across it. */
+const ridge = (B: Builder, b: Bld, y: number, pitch: number, turn: number, c: V3, gl: number, gc: V3, hip = 0, l: number = RAW.sheet) => { const [x, z, hl, hw, a] = boxOf(Array.from({ length: b.p.length / 2 }, (_, i): P2 => [b.p[2 * i] / 100, b.p[2 * i + 1] / 100])); frame(B, x, z, turn ? a - Math.PI / 2 : a, y).roof(0, 0, turn ? hw : hl, turn ? hl : hw, .22, pitch, .55, l, c, gl, gc, hip); };
+/** Offices, Kozlova 8: three floors of orange and white, tall windows in brown frames at both ends, a clipped gable to the street. */
+const offices: Special = (B, b, p, _f, _hl, _hw, o) => {
+  const OR = hex(0xe2b492), SN = hex(0xf0f0ee), BR = hex(0x6a4a3c), DK = hex(0x3c444a), fine = Array.from({ length: 44 }, (_, k) => .4 + k * .2);
+  const a = body(B, b, p, o, { floors: 3, F: 2.85, H: 8.8, foot: [L.panel, hex(0x8a8884)], top: DK, frame: BR, wins: (i, len) => i === 0 ? [...rows([-5.1, 5.1], 3, 2.85, .8, 1.8, 2), ...rows([-.4], 3, 2.85, 1.15, 1.1, 1.4)] as Win[] : i === 2 ? rows(spread(len, 2.8, 1), 3, 2.85, 1.1, 1.4, 1.5) : [],
+    lines: (i, _w, len) => i === 0 ? [[-6.2, -4, -3.4, -2.2, -1.1, .8, 3.4, 4, 6.2], fine] : i === 2 ? [[], []] : [[-len / 2 + 1.1, -2.6, 1.6, len / 2 - 1.1], fine],
+    paint: (u, h, i, len) => { const m = Math.abs(u), bars = Math.floor(h / .4) % 2 === 0; if (i === 2) return [L.plaster, OR]; if (i !== 0) return [L.plaster, m > len / 2 - 1.1 ? SN : u > -2.6 && u < 1.6 ? h < 5 || h < 7 && bars ? SN : OR : OR]; return [L.plaster, m > 6.2 || m > 3.4 && m < 4 ? SN : m >= 4 ? BR : u > -2.2 && u < .8 ? u < -1.1 && h % 2.85 > 1.15 && bars ? OR : SN : OR]; } }), g = a.side(0).g;
+  ridge(B, b, a.y + a.H, .5, 1, DK, L.plaster, OR, .45, RAW.tile); a.side(1).g.box(2.6, a.H + .6, -2.4, 1.1, 2.6, .9, RAW.sheet, hex(0x2e3336)); green(B, g, [-6.4, -4.9, -3.4, 3.4, 4.9, 6.4], 2.3, 2);
+};
+/** Kozlova 15: white brick under a dark hipped roof, the corner to the north closed in with blue boards. */
+const blue: Special = (B, b, p, _f, _hl, _hw, o) => {
+  const BL = hex(0x3f7cc0); body(B, b, p, o, { floors: 2, F: 2.8, w: 1.35, hh: 1.45, sill: 1, step: 2.9, foot: [L.panel, hex(0x8b8985)], roof: [0x3a3c44, .5], wins: (i, len) => i === 3 ? [[-len / 2 + 1.7, 3.9, 2.5, 1.5], [-len / 2 + 1.7, 1.1, 1.3, 1.4], [len / 2 - 1.8, 1, 1.3, 1.4], [len / 2 - 1.8, 3.8, 1.3, 1.4]] : null, lines: (_i, _w, len) => [[-len / 2 + 3.3, len / 2 - 3.2], [2.7]],
+    paint: (u, h, i, len) => i === 3 && u < -len / 2 + 3.3 || i === 0 && u > len / 2 - 3.2 && h < 2.7 ? [RAW.siding + FRESH, BL] : [RAW.white + FRESH, hex(0xdcd8cc)] });
+};
+/** Kozlova 19: white plaster on a grey foot, a steep dark roof with a second gable to the street. */
+const crossed: Special = (B, b, p, _f, hl, hw, o) => {
+  const SN = hex(0xf0f0ee), DK = hex(0x55575a), a = body(B, b, p, o, { floors: 1, F: 3, H: 3.2, lift: .9, w: 1.4, hh: 1.45, sill: 1, foot: [L.panel, hex(0x5a5c60)], top: DK, paint: () => [L.plaster, SN] }), g = a.side(0).g, G = RAW.siding + FRESH;
+  ridge(B, b, a.y + a.H, .9, 0, DK, G, SN, 0, RAW.wave); const d = hw / 2 + .05, q = g.P(0, -d); frame(B, q[0], q[1], g.a + Math.PI / 2, a.y + a.H).roof(0, 0, d + .1, 3.4, .22, .9, .4, RAW.wave, DK, G, SN);
+  g.hole(o, 'window', 0, a.H + 1, .14, Math.PI / 2, 1.5, 1.35, WHITE); for (const i of [1, 3]) a.side(i).g.hole(o, 'window', 0, a.H + 1.1, .05, Math.PI / 2, 1.3, 1.3, WHITE); if (hl > 5) g.box(4.4, -.1, .5, 2.6, .12, 1, RAW.panel, GREY, true); for (const u of [3.2, 4.4, 5.6]) g.box(u, 0, .95, .05, .95, .05, RAW.metal, IRON); g.box(4.4, .95, .95, 2.6, .05, .06, RAW.metal, IRON);
 };
 /** The energy inspection, Kozlova 3A: white above a rose basement, a red arched canopy over the steps. */
 const energy: Special = (B, b, p, _f, _hl, _hw, o) => {
@@ -28,17 +50,19 @@ const energy: Special = (B, b, p, _f, _hl, _hw, o) => {
   entry(B, g, 0, 0, 2.8, 1.7, 2.75, RED, GREY); for (let i = 0; i < 10; i++) { const P = (k: number, v: number): V3 => { const t = k / 10 * Math.PI; return g.at(Math.cos(t) * 1.6, 3.05 + Math.sin(t) * .75, v); }, t = (i + .5) / 10 * Math.PI; facet(B, [P(i, 0), P(i + 1, 0), P(i + 1, 2), P(i, 2)], dirOf(g, Math.cos(t), 0, Math.sin(t)), RAW.sheet, RED); }
   sign('энерганагляд', g, 0, 5.98, .04, 8, .36, 'ГОСЭНЕРГОГАЗНАДЗОР', '#b8322a'); green(B, g, [-5.5, -3.4, 3.4, 5.5], 2.4, 2.4); cover('pave', rect(g, 0, 6.5, 1.4, 5));
 };
-/** The Snou shop: white brick with the black patches of a cow. */
+/** The Snou shop: white brick with the black patches of a cow on the side of the street, a red roof with gables. */
 const cow: Special = (B, b, p, _f, _hl, _hw, o) => {
-  const BR = hex(0x6d3428), spots = Array.from({ length: 9 }, (_, i) => [-6.4 + i * 1.6 + hash2(i, 1) * .8, .9 + hash2(i, 2) * 2.1, .35 + hash2(i, 3) * .55, .3 + hash2(i, 4) * .35]), at = (u: number, h: number) => spots.some(([x, y, a, c]) => ((u - x) / a) ** 2 + ((h - y) / c) ** 2 < 1 + .35 * Math.sin(u * 5 + h * 3));
-  const a = body(B, b, p, o, { floors: 1, F: 3.3, H: 3.5, step: 3.2, w: 1.5, hh: 1.4, foot: [L.panel, BR], roof: [0x6d3428, .4], lines: (_i, _w, len) => [Array.from({ length: Math.ceil(len / .22) }, (_, k) => -len / 2 + k * .22), Array.from({ length: 15 }, (_, k) => .4 + k * .21)], paint: (u, h) => [RAW.brick + FRESH, at(u, h) ? hex(0x1e1d1c) : hex(0xf2f1ec)], wins: (i, len) => i === 2 ? [[-4.6, 1.1, 1.6, 1.4], [4.6, 1.1, 1.6, 1.4]] : len > 10 ? null : [] }), g = a.side(2).g;
+  const BR = hex(0x6d3428), RD = hex(0x8a3436), spots = Array.from({ length: 9 }, (_, i) => [-6.4 + i * 1.6 + hash2(i, 1) * .8, .9 + hash2(i, 2) * 2.1, .35 + hash2(i, 3) * .55, .3 + hash2(i, 4) * .35]), at = (u: number, h: number) => spots.some(([x, y, a, c]) => ((u - x) / a) ** 2 + ((h - y) / c) ** 2 < 1 + .35 * Math.sin(u * 5 + h * 3));
+  const a = body(B, b, p, o, { floors: 1, F: 3.3, H: 3.5, step: 3.2, w: 1.5, hh: 1.4, foot: [L.panel, BR], top: RD, lines: (_i, _w, len) => [Array.from({ length: Math.ceil(len / .22) }, (_, k) => -len / 2 + k * .22), Array.from({ length: 15 }, (_, k) => .4 + k * .21)], paint: (u, h, i) => [i === 3 ? L.plaster : RAW.brick + FRESH, i === 2 && at(u, h) ? hex(0x1e1d1c) : i === 3 ? hex(0xb9b8b4) : hex(0xf2f1ec)], wins: (i, len) => i === 2 ? [[-4.6, 1.1, 1.6, 1.4], [4.6, 1.1, 1.6, 1.4]] : len > 10 ? null : [] }), g = a.side(2).g; ridge(B, b, a.y + a.H, .46, 0, RD, RAW.brick + FRESH, hex(0xe6e4de));
   g.box(0, 2.72, .1, 5.6, .8, .16, RAW.paint, BR, true); sign('сноў', g, 0, 2.8, .2, 3, .62, 'СНОВ', '#ffffff'); doors(B, g, 0, .05, 1.7, 2.3, 2); stairs(g, 0, 0, 3, 1.3, RAW.panel, GREY); cover('pave', rect(g, 0, 4, 5, 4)); benchBy(B, g, 4, 2.2);
 };
-/** Sakharok: white with pale blue stripes and a blue canopy. */
+/** Sakharok: white over a pale blue band, under a blue roof with gables, its name on the gable and on the roof. */
 const sugar: Special = (B, b, p, _f, _hl, _hw, o) => {
-  const BL = hex(0x3f86c8), a = body(B, b, p, o, { floors: 1, F: 3.4, H: 3.6, step: 3.2, w: 1.5, hh: 1.4, foot: [L.panel, hex(0x8d9196)], roof: [0x55606a, .4], lines: (_i, _w, len) => [Array.from({ length: Math.ceil(len / .8) }, (_, k) => -len / 2 + k * .8), []], paint: (u, _h, _i, len) => [L.plaster, Math.floor((u + len / 2) / .8) % 3 === 1 ? hex(0xa9d0ea) : hex(0xf5f6f4)], wins: (i) => i === 2 ? [] : null }), g = a.side(2).g;
-  const food: [string, string, string][] = [['#c8553d', '#f6e6c4', 'ТОРТЫ'], ['#e0a13a', '#fff6da', 'ВЫПЕЧКА'], ['#5a8f4a', '#eef5dc', 'ЧАЙ'], ['#8a4a78', '#f8e4ee', 'КОНФЕТЫ']]; food.forEach(([c, bg, t], i) => { const u = [-6.9, -4.3, 4.3, 6.9][i]; hang('цукар' + i, g.at(u, .95, .06), g.yaw, 1.8, 1.75, (k, w, h) => { k.fillStyle = bg; k.fillRect(0, 0, w, h); k.fillStyle = c; for (let j = 0; j < 7; j++) { k.beginPath(); k.arc(w * (.2 + j % 4 * .2 + (j > 3 ? .1 : 0)), h * (j > 3 ? .3 : .5), w * .1, 0, 7); k.fill(); } k.font = `800 ${h * .17}px "Onest Variable", sans-serif`; k.textAlign = 'center'; k.fillText(t, w / 2, h * .88); }, .03, 70); });
-  doors(B, g, 0, .05, 1.7, 2.3, 2); g.box(0, 2.55, .8, 4.4, .16, 1.6, RAW.paint, BL, true); for (const s of [-1, 1]) g.bar([s * 1.5, 3.3, .02], [s * 1.5, 2.7, 1.5], .03, RAW.metal, STEEL); hang('цукарок', g.at(0, 2.72, 1.6), g.yaw, 4.2, .8, (k, w, h) => { k.fillStyle = '#2f6fb0'; k.textAlign = 'center'; k.font = `italic 800 ${h * .62}px "Onest Variable", sans-serif`; k.fillText('Сахарок', w / 2, h * .58); k.font = `800 ${h * .24}px "Onest Variable", sans-serif`; k.fillText('МАГАЗИН', w / 2, h * .92); }, .05, 110);
+  const BL = hex(0x3f86c8), a = body(B, b, p, o, { floors: 1, F: 3.4, H: 3.6, step: 3.2, w: 1.5, hh: 1.4, foot: [L.panel, hex(0x5f86b8)], top: BL, lines: () => [[], [.75, 1.05]], paint: (_u, h) => [L.plaster, h > .75 && h < 1.05 ? hex(0xa9c8e4) : hex(0xf1f3f4)], wins: (i) => i === 2 || i === 3 ? [] : null }), g = a.side(2).g, n = a.side(3).g;
+  ridge(B, b, a.y + a.H, .33, 0, hex(0x2f62b4), L.plaster, hex(0xf1f3f4)); a.side(0).g.box(-2, a.H, -3.2, 1.3, 2, .9, RAW.sheet, hex(0x2f62b4)); glazing(B, g, .05, [4.6, 8.6, .35, 2.9], 3, 2, WHITE, .1, GLASS);
+  hang('цукарок-шчыт', n.at(0, 1.5, .06), n.yaw, 5, 2.6, (k, w, h) => { k.fillStyle = '#d9a23a'; k.beginPath(); for (let i = 0; i < 6; i++) k.lineTo(w * .5 + Math.cos(i * 1.0472 + .5236) * h * .2, h * .22 + Math.sin(i * 1.0472 + .5236) * h * .2); k.fill(); k.fillStyle = '#6a4a34'; k.textAlign = 'center'; k.font = `italic 800 ${h * .34}px "Onest Variable", sans-serif`; k.fillText('Сахарок', w / 2, h * .8); }, .03, 110);
+  const food: [string, string, string][] = [['#c8553d', '#f6e6c4', 'ТОРТЫ'], ['#e0a13a', '#fff6da', 'ВЫПЕЧКА']]; food.forEach(([c, bg, t], i) => { const u = [-6.2, 3.1][i]; hang('цукар' + i, g.at(u, .95, .06), g.yaw, 1.8, 1.75, (k, w, h) => { k.fillStyle = bg; k.fillRect(0, 0, w, h); k.fillStyle = c; for (let j = 0; j < 7; j++) { k.beginPath(); k.arc(w * (.2 + j % 4 * .2 + (j > 3 ? .1 : 0)), h * (j > 3 ? .3 : .5), w * .1, 0, 7); k.fill(); } k.font = `800 ${h * .17}px "Onest Variable", sans-serif`; k.textAlign = 'center'; k.fillText(t, w / 2, h * .88); }, .03, 70); });
+  doors(B, g, 0, .05, 1.7, 2.3, 2); g.box(0, 2.55, .8, 4.4, .16, 1.6, RAW.paint, BL, true); for (const s of [-1, 1]) g.bar([s * 1.5, 3.3, .02], [s * 1.5, 2.7, 1.5], .03, RAW.metal, STEEL); g.box(0, a.H + 1.02, -1.5, 5, .07, .07, RAW.metal, STEEL, true); for (const s of [-2, 2]) g.box(s, a.H + .3, -1.5, .07, .8, .07, RAW.metal, STEEL); hang('цукарок', g.at(0, a.H + 1.05, -1.5), g.yaw, 5.2, 1.2, (k, w, h) => { k.fillStyle = '#e8eef4'; k.textAlign = 'center'; k.font = `italic 800 ${h * .62}px "Onest Variable", sans-serif`; k.fillText('Сахарок', w / 2, h * .58); k.font = `800 ${h * .24}px "Onest Variable", sans-serif`; k.fillText('МАГАЗИН', w / 2, h * .92); }, .05, 110);
   stairs(g, 0, 0, 3, 1.4, RAW.panel, GREY); cover('pave', rect(g, 0, 4, 6, 4)); benchBy(B, g, -3.6, 2.6);
 };
 function benchBy(B: Builder, g: Fr, u: number, v: number) { const q = g.P(u, v); if (free(q)) bench(B, q[0], q[1], g.a, WOOD, IRON); }
@@ -86,7 +110,7 @@ function climber(B: Builder, f: Fr, c: V3[]) {
   for (const u of [-.6, .6]) for (const v of [-.6, .6]) f.box(u, -.3, v, .1, 3, .1, RAW.paint, c[2]); f.box(0, 1.2, 0, 1.4, .1, 1.4, RAW.planks, WOOD, true); f.lathe(0, 2.6, 0, [[1.1, 0], [.001, .9]], 4, RAW.sheet, c[0]); for (let i = 0; i < 8; i++) { const h = (t: number) => 1.25 * (1 - t) ** 1.2 + .12, a = i / 8, b = (i + 1) / 8; facet(B, [f.at(.7 + a * 2.6, h(a), -.3), f.at(.7 + b * 2.6, h(b), -.3), f.at(.7 + b * 2.6, h(b), .3), f.at(.7 + a * 2.6, h(a), .3)], dirOf(f, .4, 0, 1), RAW.paint, c[1]); for (const s of [-.32, .32]) f.bar([.7 + a * 2.6, h(a) + .12, s], [.7 + b * 2.6, h(b) + .12, s], .04, RAW.paint, c[1], 5); } for (let i = 0; i < 4; i++) f.bar([-.95 + i * .1, .25 + i * .3, -.35], [-.95 + i * .1, .25 + i * .3, .35], .03, RAW.paint, c[0], 5); addTrunk(...f.P(0, 0), .8);
 }
 
-export const STREETS: Record<number, Special> = { 48186583: insurance, 48186564: energy, 48186568: cow, 48186572: sugar, 48187246: mastak, 48187283: pizza, 822331039: flowers, 48184678: smak, 527633009: bakery, ...Object.fromEntries(Object.keys(GARDENS).map(k => [k, garden])) };
+export const STREETS: Record<number, Special> = { 48186583: insurance, 48186563: offices, 48186599: blue, 48186602: crossed, 48186564: energy, 48186568: cow, 48186572: sugar, 48187246: mastak, 48187283: pizza, 822331039: flowers, 48184678: smak, 527633009: bakery, ...Object.fromEntries(Object.keys(GARDENS).map(k => [k, garden])) };
 
 // ---------------------------------------------------------------- kiosks and paving
 
@@ -109,12 +133,23 @@ function aprons() {
   }
   cover('apron', ...all, ...ways);
 }
+/** The places for cars before the shops, with lines between them, and the crossings that the map lacks. */
+function bays() {
+  for (const { p, cars } of BAYS) { cover('tar', p); cover('line', ...cars.map(([x, z, h]) => { const q = z + 1.72, c = Math.cos(h) * 2.35, s = Math.sin(h) * 2.35; return stripe([x - c, q - s], [x + c, q + s], .1); })); }
+  for (const [x, z, a, b, w] of ZEBRAS) { const n = Math.floor(w / 1.1); cover('line', ...Array.from({ length: n }, (_, i): P2[] => { const o = (i - (n - 1) / 2) * 1.05; return stripe([x - b * o - a * 2, z + a * o - b * 2], [x - b * o + a * 2, z + a * o + b * 2], .5); })); }
+}
+/** A green iron tree with bowls of flowers, as they stand beside Kozlova. */
+function blooms(B: Builder, q: P2) {
+  if (!free(q)) return; const f = frame(B, q[0], q[1], .4, heightAt(...q)), GN = hex(0x2f5a48), FL = [0xd0486a, 0xe8b23a, 0xe9e6e0, 0x9a4aa0].map(hex); f.bar([0, -.2, 0], [0, 1.25, 0], .07, RAW.metal, GN, 8); addTrunk(q[0], q[1], .2);
+  for (let i = 0; i < 6; i++) { const t = i / 6 * 6.2832, r = i % 2 ? .95 : 1.35, h = i % 2 ? 1.55 : 1.15, u = Math.cos(t), v = Math.sin(t); f.bar([0, .8, 0], [u * r * .6, h - .1, v * r * .6], .035, RAW.metal, GN, 6); f.bar([u * r * .6, h - .1, v * r * .6], [u * r, h, v * r], .035, RAW.metal, GN, 6); f.lathe(u * r, h, v * r, [[.06, 0], [.3, .2], [.32, .24]], 9, RAW.metal, GN); f.lathe(u * r, h + .2, v * r, [[.3, 0], [.27, .16], [.001, .26]], 7, RAW.bark2, i % 3 ? FL[i % 4] : hex(0x4a7a3c)); }
+}
 /** Red-brown stones along the kerbs of the old centre. */
 function kerbs() {
   for (const w of W.ways) { if (w[0] > 2 || w[1] < 0 || !W.names[w[1]][1].startsWith('Ленинская')) continue; const p = w[4].map(n => node(n)); for (let i = 0; i + 1 < p.length; i++) { const [a, b] = [p[i], p[i + 1]], m = (a[0] + b[0]) / 2; if (m > -600 || m < -1110) continue; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const s of [-1, 1]) { const e = w[2] / 2 * s, g = (w[2] / 2 + .75) * s; cover('red', [[a[0] + nx * e, a[1] + nz * e], [b[0] + nx * e, b[1] + nz * e], [b[0] + nx * g, b[1] + nz * g], [a[0] + nx * g, a[1] + nz * g]]); } } }
 }
 export function streets(B: Builder) {
-  aprons(); kerbs(); kiosk(B, -31, -166, true, 'БЕЛСАЮЗДРУК', '#2a4fa0'); kiosk(B, 418, 316, false, 'БЕЛСАЮЗДРУК ', '#2a4fa0'); kiosk(B, -421, -281, true, 'БЕЛСАЮЗДРУК', '#2a4fa0');
+  aprons(); kerbs(); kiosk(B, -31, -166, true, 'БЕЛСАЮЗДРУК', '#2a4fa0'); kiosk(B, 418, 316, false, 'БЕЛСАЮЗДРУК ', '#2a4fa0'); kiosk(B, -421, -281, true, 'БЕЛСАЮЗДРУК', '#2a4fa0'); bays();
+  for (const [x, z] of [[-1086.8, -213], [-1086, -168], [-1085, -120]]) blooms(B, [x, z]);
 }
 
 // ---------------------------------------------------------------- the rides of the central park

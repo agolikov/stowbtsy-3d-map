@@ -1,7 +1,9 @@
+import { type Around, type Fence, type Laid, type Trees, setYards } from './yards.ts';
 import * as THREE from 'three';
 import { clamp, smooth } from './core.ts';
-import { GATES, correct } from './facts.ts';
+import { BAYS, GATES, ZEBRAS, correct } from './facts.ts';
 import { FIELDS } from './fields.ts';
+import { pavementOf, setBack } from './setback.ts';
 
 export interface Bld { id: number; t: number; l: number; h: number; y: number; y1: number; p: number[]; r: 0 | number[][]; f: number; s: number; n: string; nm: string; rd: number }
 export interface Deck { k: 'road' | 'rail' | 'foot'; hw: number; rw: number; pts: number[]; st: number; name: number; c: number; id: number; need: number; open?: [number, number][]; rails?: boolean; end?: boolean; legs?: number[] }
@@ -10,12 +12,15 @@ export type Way = [cls: number, name: number, w: number, flags: number, nodes: n
 export const F = { one: 1, dirt: 2, bridge: 4, wire: 8, main: 16, cross: 32 };
 interface Raw {
   half: number; cell: number; n: number; chunk: number; nch: number; hmin: number; river: number; names: [string, string][]; nodes: number[]; ways: Way[]; blds: Bld[]; pois: Poi[]; signs: [number, number, string, number?][];
-  decks: Deck[]; kerb: number[][]; fence: [number, number, number[]][]; power: { k: string; p: number[] }[]; plat: number[][]; streams: { w: number; p: number[] }[]; places: [string, string, number, number, string][];
+  decks: Deck[]; kerb: number[][]; fence: Fence[]; power: { k: string; p: number[] }[]; plat: number[][]; streams: { w: number; p: number[] }[]; places: [string, string, number, number, string][];
   zones: [string, number, number, number, number][]; cross: number[][]; parked: number[][]; town: number[]; map: Record<'water' | 'wood' | 'park', number[][]>; bin: Record<string, [string, number, number]>; kx: number; kz: number; lon0: number; lat0: number;
 }
 export let W: Raw;
 let buf: ArrayBuffer, H: Float32Array;
+/** Lists that are made anew after loading, in place of those in the file. */
+const remade = new Map<string, Uint8Array | Uint16Array | Uint32Array>();
 export function arr<T extends 'float32' | 'uint16' | 'uint32' | 'uint8' | 'int16'>(name: string) {
+  const mine = remade.get(name); if (mine) return mine as unknown as InstanceType<typeof Float32Array>;
   const [t, o, n] = W.bin[name]; const C = { float32: Float32Array, uint16: Uint16Array, uint32: Uint32Array, uint8: Uint8Array, int16: Int16Array }[t as T]; return new (C as any)(buf, o, n) as InstanceType<typeof Float32Array>;
 }
 async function fetchBin(url: string, on: (f: number) => void) {
@@ -24,12 +29,17 @@ async function fetchBin(url: string, on: (f: number) => void) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; on(Math.min(1, n / total)); }
   const o = new Uint8Array(n); let k = 0; for (const p of parts) { o.set(p, k); k += p.length; } return o.buffer;
 }
-export async function loadWorld(on: (f: number) => void) {
-  const [j, b] = await Promise.all([fetch('world/world.json').then(r => r.json() as Promise<Raw>), fetchBin('world/world.bin', on)]);
+/** Pieces of pavement that houses used to stand on. */
+export let patches: [number, number][][] = [];
+/** `lay` lays the yards out anew instead of reading them: for `tools/yards.ts` and its test. */
+export async function loadWorld(on: (f: number) => void, lay?: (W: Raw, trees: Trees, around: Around) => Laid) {
+  const [j, b, yards] = await Promise.all([fetch('world/world.json').then(r => r.json() as Promise<Raw>), fetchBin('world/world.bin', on), lay ? null : fetch('world/yards.json').then(r => r.json() as Promise<Laid>)]);
   W = j; buf = b; correct(W.blds);
   const d = arr<'int16'>('height'), n = W.n; H = new Float32Array(n * n);
   for (let i = 0; i < n; i++) { let a = 0; for (let k = 0; k < n; k++) { a += d[i * n + k]; H[i * n + k] = (a - 1000) / 50; } }
-  fitTerrain(); footApproaches(); stationStairs(); openGates(); index(); indexSurfaces();
+  fitTerrain(); const evened = evenBanks(); footApproaches(); underPlanks(evened); stationStairs(); openGates(); indexSurfaces();
+  patches = setBack(W, (x, z) => surfaceAt(x, z) === 'path', heightAt); for (const p of patches) for (let i = 1; i + 1 < p.length; i++) surfaceTriangle('path', ...p[0], ...p[i], ...p[i + 1]);
+  index(trees => yards ?? lay!(W, trees, roadsAround));
 }
 /** Correct the height grid itself so the ground mesh, grass, kerbs and feet agree.
  * Blend the crown back into the bank outside the carriageway. */
@@ -62,6 +72,84 @@ function fitTerrain() {
     const ux = dx/l, uz = dz/l, a = x - 52*ux, b = z - 52*uz, low = heightAt(a,b);
     grade(a,b,62*ux,62*uz,6, t => low + (y-low) * smooth(0,52,t));
   }
+}
+
+/** The town builder leans every shore towards its water, and a path along the shore leaned with it, in places down to the water itself.
+ * Such a stretch is made level from side to side and smooth along; the bank begins beyond its edge.
+ * A pavement on the slope of a road or a railway is brought level with that road in the same way. */
+function evenBanks() {
+  const byWater = (x: number, z: number, ux: number, uz: number) => [3, 6, 10, 14].some(d => waterAt(x + uz * d, z - ux * d) > -1e3 || waterAt(x - uz * d, z + ux * d) > -1e3);
+  // most ways are nowhere near water: squares of 32 m with water in or beside them
+  const damp = new Set<number>(), sq = (a: number) => Math.floor((a + W.half) / 32) + 1, wa = arr<'float32'>('water');
+  for (let i = 0; i < wa.length; i += 9) for (let a = sq(Math.min(wa[i], wa[i + 3], wa[i + 6])) - 1; a <= sq(Math.max(wa[i], wa[i + 3], wa[i + 6])) + 1; a++) for (let b = sq(Math.min(wa[i + 2], wa[i + 5], wa[i + 8])) - 1; b <= sq(Math.max(wa[i + 2], wa[i + 5], wa[i + 8])) + 1; b++) damp.add(a * 1024 + b);
+  /** The height of the road or railway beside a path, across from it. */
+  const roads = new Map<number, number[][]>(), cellAt = (a: number) => Math.floor((a + W.half) / 32) + 1;
+  for (const w of W.ways) if ((w[0] <= 4 || w[0] === 9) && !(w[3] & 4)) for (let i = 0; i + 1 < w[4].length; i++) {
+    const a = node(w[4][i]), b = node(w[4][i + 1]), seg = [a[0], a[1], b[0] - a[0], b[1] - a[1], w[2] / 2];
+    for (let x = cellAt(Math.min(a[0], b[0]) - 14); x <= cellAt(Math.max(a[0], b[0]) + 14); x++) for (let z = cellAt(Math.min(a[1], b[1]) - 14); z <= cellAt(Math.max(a[1], b[1]) + 14); z++) { const k = x * 1024 + z, l = roads.get(k); if (l) l.push(seg); else roads.set(k, [seg]); }
+  }
+  const roadside = (x: number, z: number, h: number) => {
+    let best = 1e9, y: number | undefined; const here = heightAt(x, z);
+    for (const [ax, az, dx, dz, hw] of roads.get(cellAt(x) * 1024 + cellAt(z)) ?? []) {
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t) - hw - h;
+      if (d < Math.min(best, 5)) { const g = heightAt(ax + dx * t, az + dz * t); if (Math.abs(g - here) < 1.6) { best = d; y = g; } }
+    }
+    return y;
+  };
+  const change = new Map<number, [number, number]>();
+  for (const w of W.ways) {
+    if (w[0] > 7 || w[3] & 4) continue; const p = w[4].map(node), wet = p.some(([x, z], i) => { const q = p[i + 1] ?? p[i], n = Math.ceil(Math.hypot(q[0] - x, q[1] - z) / 24) || 1; for (let k = 0; k <= n; k++) if (damp.has(sq(x + (q[0] - x) * k / n) * 1024 + sq(z + (q[1] - z) * k / n))) return true; return false; }); if (!wet && w[0] < 5) continue; const h = clamp(w[2] / 2, .95, 3), at: { x: number; z: number; y: number; bad: boolean }[] = [];
+    // a quick look first: most ways lie level already
+    if (!wet && !p.some(([ax, az], i) => { if (i + 1 >= p.length) return false; const dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l = Math.hypot(dx, dz) || 1, ox = dz / l * h, oz = dx / l * h; for (let t = 0; t < l; t += 3) { const x = ax + dx * t / l, z = az + dz * t / l; if (Math.abs(heightAt(x + ox, z - oz) - heightAt(x - ox, z + oz)) > .34 * h) return true; } return false; })) continue;
+    for (let i = 0; i + 1 < p.length; i++) {
+      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+      for (let t = 0; t < l; t++) {
+        const x = ax + ux * t, z = az + uz * t, a = heightAt(x + uz * h, z - ux * h), b = heightAt(x - uz * h, z + ux * h), tilt = Math.abs(a - b), shore = wet && tilt > .24 * h && byWater(x, z, ux, uz), bad = shore || tilt > .34 * h && w[0] >= 5;
+        at.push({ x, z, y: shore ? Math.max(a, b, heightAt(x, z)) : bad ? roadside(x, z, h) ?? (a + b) / 2 : heightAt(x, z), bad });
+      }
+    }
+    const n = at.length; if (n < 14) continue;
+    // a path that begins or ends at a footbridge is evened out right up to its planks
+    const bridged = (q: { x: number; z: number }) => W.decks.some(d => d.k === 'foot' && [0, d.pts.length - 3].some(e => Math.hypot(d.pts[e] - q.x, d.pts[e + 2] - q.z) < 2)), first = bridged(at[0]), end = bridged(at[n - 1]);
+    for (let i = 0; i < n; i++) {
+      if (!at[i].bad) continue; let last = i; for (let j = i; j < n && j - last < 26; j++) if (at[j].bad) last = j;
+      const from = Math.max(0, i - 14), to = Math.min(n - 1, last + 14); i = last; if (last - from < (from === 0 && first || to === n - 1 && end ? 4 : 18)) continue;
+      // the height along: the upper side of the path, never close to the water, without the bumps
+      const raw = at.slice(from, to + 1).map(q => { let y = q.y; for (const [a, b] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) y = Math.max(y, waterAt(q.x + a, q.z + b) + .7); return y; });
+      const y = raw.map((_, k) => { let sum = 0, all = 0; for (let j = Math.max(0, k - 24); j <= Math.min(raw.length - 1, k + 24); j++) { const g = Math.exp(-((j - k) ** 2) / 162); sum += g * raw[j]; all += g; } return sum / all; });
+      const near = h + 4.4, far = near + 4.6, R = Math.ceil(far / W.cell), seen = new Map<number, [number, number]>();
+      for (let k = 0; k < y.length; k++) {
+        const q = at[from + k], gx = Math.round((q.x + W.half) / W.cell), gz = Math.round((q.z + W.half) / W.cell);
+        for (let j = Math.max(0, gz - R); j <= Math.min(W.n - 1, gz + R); j++) for (let i = Math.max(0, gx - R); i <= Math.min(W.n - 1, gx + R); i++) {
+          const d = Math.hypot(i * W.cell - W.half - q.x, j * W.cell - W.half - q.z), o = j * W.n + i; if (d < far && d < (seen.get(o)?.[0] ?? 1e9)) seen.set(o, [d, k]);
+        }
+      }
+      for (const [o, [d, k]] of seen) { const e = smooth(far, near, d) * (from === 0 && first ? 1 : smooth(0, 12, k)) * (to === n - 1 && end ? 1 : smooth(0, 12, y.length - 1 - k)); if (e > (change.get(o)?.[0] ?? 0)) change.set(o, [e, y[k]]); }
+    }
+  }
+  // away from the water the ground stays as it is at the walls of a house, or its door would be buried
+  const dry = [...change.keys()].map(o => [o % W.n * W.cell - W.half, Math.floor(o / W.n) * W.cell - W.half]).filter(([x, z]) => !damp.has(sq(x) * 1024 + sq(z))), about = new Set(dry.map(([x, z]) => sq(x) * 1024 + sq(z)));
+  const by = W.blds.filter(b => { const x = sq(b.p[0] / 100), z = sq(b.p[1] / 100); for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (about.has((x + i) * 1024 + z + j)) return true; return false; });
+  const boxes = by.map(b => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i] / 100); x1 = Math.max(x1, b.p[i] / 100); z0 = Math.min(z0, b.p[i + 1] / 100); z1 = Math.max(z1, b.p[i + 1] / 100); } return [x0, x1, z0, z1]; });
+  const fromWalls = (x: number, z: number) => { let d = 9; by.forEach((b, k) => { const [x0, x1, z0, z1] = boxes[k]; if (x < x0 - d || x > x1 + d || z < z0 - d || z > z1 + d) return; const n = b.p.length; let within = false; for (let i = 0; i < n; i += 2) { const ax = b.p[i] / 100, az = b.p[i + 1] / 100, dx = b.p[(i + 2) % n] / 100 - ax, dz = b.p[(i + 3) % n] / 100 - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); if (az > z !== az + dz > z && x < ax + (z - az) / dz * dx) within = !within; } if (within) d = 0; }); return d; };
+  for (const [o, [e, y]] of change) { const x = o % W.n * W.cell - W.half, z = Math.floor(o / W.n) * W.cell - W.half; H[o] += e * (damp.has(sq(x) * 1024 + sq(z)) ? 1 : smooth(1, 4.5, fromWalls(x, z))) * (y - H[o]); }
+  return [...change.keys()];
+}
+/** Ground raised for a path at a footbridge stays below the planks, and their two ends lie on it. */
+function underPlanks(nodes: number[]) {
+  const met = new Set<(typeof W.decks)[number]>();
+  for (const o of nodes) {
+    const x = o % W.n * W.cell - W.half, z = Math.floor(o / W.n) * W.cell - W.half;
+    for (const d of W.decks) {
+      if (d.k !== 'foot' || d.st) continue; const p = d.pts, last = p.length - 3; let best = 6, y = 1e9;
+      for (let i = 0; i < last; i += 3) {
+        const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], t = clamp(((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1), 0, 1), q = Math.hypot(x - p[i] - dx * t, z - p[i + 2] - dz * t);
+        if (q < best && !(i === 0 && t === 0) && !(i + 3 === last && t === 1)) { best = q; y = p[i + 1] + (p[i + 4] - p[i + 1]) * t; }
+      }
+      if (y < 1e9) met.add(d); H[o] = Math.min(H[o], y - .12);
+    }
+  }
+  for (const d of met) for (const i of [0, d.pts.length - 3]) { const g = heightAt(d.pts[i], d.pts[i + 2]) + .015; if (Math.abs(d.pts[i + 1] - g) < .4) d.pts[i + 1] = g; }
 }
 
 /** Small footbridges used to start a metre above the bank. Extend the visible
@@ -169,7 +257,7 @@ const FELLED = [[-1058.3, 1018.3], [-1068.6, 1037.3]];
 export const SCHOOL4 = { id: 4, x: -115.8, z: -817.2, a: 3.0600, plan: [[-53, 0], [-14, 0], [-14, -2.6], [14, -2.6], [14, 0], [53, 0], [53, -20], [9, -20], [9, -40], [36, -40], [36, -56], [-36, -56], [-36, -40], [-9, -40], [-9, -20], [-53, -20]] };
 /** Where no tree may stand: the pitch, the track and the stand of the stadium, and that school. */
 const CLEAR: number[][][] = [...FIELDS, [[446, -1938], [424, -1959], [400, -1934], [384, -1906], [400, -1888]], [[-749, -537], [-766, -551], [-800, -541], [-798, -512], [-758, -513]], [[-422, 416], [-359, 342], [-354, 330], [-352, 318], [-355, 306], [-362, 295], [-371, 287], [-383, 283], [-395, 283], [-407, 287], [-417, 294], [-440, 308], [-474, 348], [-478, 366], [-484, 377], [-486, 389], [-484, 402], [-478, 413], [-468, 421], [-457, 426], [-444, 427], [-432, 423]]];
-const within = (p: number[][], x: number, z: number) => { let s = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) s = !s; return s; };
+export const within = (p: number[][], x: number, z: number) => { let s = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) s = !s; return s; };
 /** Two pavilions by the crossing of Leninskaya and Sviardlova. The map has older and smaller stalls there; their size follows a photograph. `t` along Sviardlova, `n` away from it. */
 const PAVILIONS = [{ id: 48187283, t: 16.6, w: 8.8, n: 7.9, d: 5, h: 3.4 }, { id: 822331039, t: 7, w: 5.5, n: 7.9, d: 4.3, h: 3 }];
 export const addWall = (ax: number, az: number, bx: number, bz: number, top: number, base = -1e9) => span(walls, Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.max(ax, bx) + 1, Math.max(az, bz) + 1, [ax, az, bx, bz, top, base]);
@@ -177,18 +265,20 @@ export const addTrunk = (x: number, z: number, r: number) => { const t = [x, z, 
 /** The two circles of each car parked by the map, and the circles of cars that people have left. */
 export const parkTrunks: number[][][] = [], solids = new Map<string, number[][]>();
 export const node = (i: number): [number, number] => [W.nodes[2 * i] / 100, W.nodes[2 * i + 1] / 100];
-function index() {
+function index(yards: (trees: Trees) => Laid) {
   W.ways.forEach((w, wi) => { for (let k = 0; k + 1 < w[4].length; k++) { const [ax, az] = node(w[4][k]), [bx, bz] = node(w[4][k + 1]); span(segs, Math.min(ax, bx) - 2, Math.min(az, bz) - 2, Math.max(ax, bx) + 2, Math.max(az, bz) + 2, { w: wi, k, ax, az, bx, bz }); } });
   { const { x, z, a, plan, id } = SCHOOL4, c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number) => [x + c * u - s * v, z + s * u + c * v], p = [...plan].reverse().map(q => at(q[0], q[1])), low = Math.min(...p.map(q => heightAt(q[0], q[1]))), q = at(0, 3); CLEAR.push(p);
     W.blds.push({ id, t: 5, l: 4, h: 13.6, y: low, y1: heightAt(q[0], q[1]) + .45, p: p.flatMap(e => [Math.round(e[0] * 100), Math.round(e[1] * 100)]), r: 0, f: 0, s: 0, n: '', nm: '', rd: 0 }); }
   for (const o of PAVILIONS) { const b = W.blds.find(e => e.id === o.id); if (!b) continue; const at = (t: number, n: number) => [-279 + .781 * t - .625 * n, 96 + .625 * t + .781 * n], q = (m: number) => [at(o.t - o.w / 2 - m, o.n - m), at(o.t + o.w / 2 + m, o.n - m), at(o.t + o.w / 2 + m, o.n + o.d + m), at(o.t - o.w / 2 - m, o.n + o.d + m)], p = q(0), y = p.map(e => heightAt(e[0], e[1])); b.p = p.flatMap(e => [Math.round(e[0] * 100), Math.round(e[1] * 100)]); b.h = o.h; b.y = Math.min(...y); b.y1 = Math.max(y[0], y[1]); CLEAR.push(q(1.6)); }
   // cars before the Mastak shop
   for (const [i, u] of [-2.6, 2.7, 8].entries()) { const a = 2.304, x = -286.4 - Math.cos(a) * u + Math.sin(a) * 10.2, z = 35.3 - Math.sin(a) * u - Math.cos(a) * 10.2; W.parked.push([x, z, a + (i === 1 ? Math.PI : 0), 1234 + i * 811]); }
+  for (const b of BAYS) W.parked.push(...b.cars); W.cross.push(...ZEBRAS);
   for (const b of W.blds) {
     let cx = 0, cz = 0; const n = b.p.length / 2;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = b.p[2 * i] / 100, az = b.p[2 * i + 1] / 100, bx = b.p[2 * j] / 100, bz = b.p[2 * j + 1] / 100; cx += ax / n; cz += az / n; if (b.t !== 8) addWall(ax, az, bx, bz, b.y + b.h); }
     let r = 0; for (let i = 0; i < n; i++) r = Math.max(r, Math.hypot(b.p[2 * i] / 100 - cx, b.p[2 * i + 1] / 100 - cz)); bcen.push([cx, cz, r]);
   }
+  { const as = (n: string) => arr<'uint8'>(n) as unknown, was: Trees = { p: as('tree_p') as Uint16Array, k: as('tree_k') as Uint8Array, s: as('tree_s') as Uint32Array }, t = setYards(W, was, yards(was)); remade.set('tree_p', t.p).set('tree_k', t.k).set('tree_s', t.s); }
   const p = arr<'uint16'>('tree_p'), k = arr<'uint8'>('tree_k'); for (let i = 0; i < k.length / 2; i++) if (FELLED.some(t => Math.hypot(p[3 * i] / 8 - 3840 - t[0], p[3 * i + 1] / 8 - 3840 - t[1]) < 1) || CLEAR.some(q => within(q, p[3 * i] / 8 - 3840, p[3 * i + 1] / 8 - 3840))) k[2 * i + 1] = 0; else if (k[2 * i] !== 7) addTrunk(p[3 * i] / 8 - 3840, p[3 * i + 1] / 8 - 3840, .17 * k[2 * i + 1] / 100).push(i);
   for (const [s, , q] of W.fence) if (s < 8) for (let i = 0; i + 3 < q.length; i += 2) addWall(q[i] / 100, q[i + 1] / 100, q[i + 2] / 100, q[i + 3] / 100, -999);
   W.parked = W.parked.filter(c => !CLEAR.some(q => within(q, c[0], c[1])));
@@ -239,6 +329,17 @@ export function onRoad(x: number, z: number, m: number, top = 4) {
   for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) if (i >= 0 && j >= 0 && i < gn && j < gn) for (const g of segs[j * gn + i] ?? []) {
     const w = W.ways[g.w]; if (w[0] > top || w[3] & F.bridge) continue; const dx = g.bx - g.ax, dz = g.bz - g.az, t = clamp(((x - g.ax) * dx + (z - g.az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - g.ax - dx * t, z - g.az - dz * t) < w[2] / 2 + m) return true; }
   return false;
+}
+/** Says of points within `r` of a place whether a street, a drive or paving is closer than `m` (up to 1): looked up once for the place, so that a thousand points cost little. */
+function roadsAround(x: number, z: number, r: number) {
+  const near = new Set<Seg>(), lines: number[] = [], c = (v: number) => clamp(Math.floor((v + 3840) / G), 0, gn - 1);
+  for (let j = c(z - r - G); j <= c(z + r + G); j++) for (let i = c(x - r - G); i <= c(x + r + G); i++) for (const g of segs[j * gn + i] ?? []) near.add(g);
+  for (const g of near) { const w = W.ways[g.w], dx = g.bx - g.ax, dz = g.bz - g.az, q = dx * dx + dz * dz || 1, t = clamp(((x - g.ax) * dx + (z - g.az) * dz) / q, 0, 1); if (!(w[3] & F.bridge) && Math.hypot(x - g.ax - dx * t, z - g.az - dz * t) < r + w[2] / 2 + 1) lines.push(g.ax, g.az, dx, dz, q, w[2] / 2); }
+  return (px: number, pz: number, m: number) => {
+    if (Math.hypot(px - x, pz - z) > r) { if (onRoad(px, pz, m, 99)) return true; }
+    else for (let i = 0; i < lines.length; i += 6) { const ex = px - lines[i], ez = pz - lines[i + 1], dx = lines[i + 2], dz = lines[i + 3], t = clamp((ex * dx + ez * dz) / lines[i + 4], 0, 1), a = ex - dx * t, b = ez - dz * t, d = lines[i + 5] + m; if (a * a + b * b < d * d) return true; }
+    return hard(px, pz) || hard(px - m, pz) || hard(px + m, pz) || hard(px, pz - m) || hard(px, pz + m);
+  };
 }
 /** The nearest spot beside the road for a post that the map puts on it. */
 export function beside(x: number, z: number, m = .5): [number, number] { if (!onRoad(x, z, m)) return [x, z]; for (let r = .5; r < 7; r += .5) for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (!onRoad(u, v, m)) return [u, v]; } return [x, z]; }
@@ -340,6 +441,12 @@ export function surfaceAt(x: number, z: number): Surface {
     best = t[6];
   }
   return materials[best];
+}
+const hard = (x: number, z: number) => { const s = surfaceAt(x, z); return s === 'path' || s === 'asphalt'; };
+/** Is this spot on a street or on the pavement beside it? A square before a building does not count. */
+export function inTheWay(x: number, z: number) {
+  if (!hard(x, z)) return false; if (onRoad(x, z, 0, 99)) return true;
+  const n = nearestWay(x, z, 14, w => w[0] <= 3 && w[1] >= 0 && !(w[3] & F.bridge)); return !!n && n.d < n.way[2] / 2 + pavementOf(n.way[0]) + .15;
 }
 /** A place on the right-hand side of the nearest street, looking along it. */
 export function streetSpot(x: number, z: number, toward?: number, r = 900) {
