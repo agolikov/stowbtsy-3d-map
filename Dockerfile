@@ -1,7 +1,7 @@
 # Stowbtsy in 3D: the page and the shared town in one Node process on port 3000, health at /healthz.
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
-RUN npm install -g pnpm@10
+RUN npm install -g pnpm@11.29.1
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
@@ -14,7 +14,7 @@ RUN find dist -type f \( -name '*.json' -o -name '*.bin' -o -name '*.js' -o -nam
 # the server needs one package and nothing else
 RUN mkdir -p /out/node_modules && cp -RL node_modules/ws /out/node_modules/ws
 
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000
 COPY package.json ./
